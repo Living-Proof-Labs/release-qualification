@@ -1,0 +1,342 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Fast deterministic checks for the release-qualification repository."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import posixpath
+import re
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+FORBIDDEN_PYTHON_PACKAGING = ("pyproject.toml", "setup.py", "setup.cfg")
+SHA_USE_RE = re.compile(
+    r"^\s*(?:-\s*)?uses:\s*([^\s@#]+)@([0-9a-f]{40})\s+#\s*(v\d+\.\d+\.\d+)\s*$"
+)
+ANY_USE_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)")
+GHCR_REF_RE = re.compile(r"ghcr\.io/[^\s'\"]+")
+DIGEST_SUFFIX_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
+AGENTS_GUIDELINES_RE = re.compile(
+    r"<!--\s*renovate:\s*guidelines\s*-->\s*\n\[collaboration-guidelines\s+(v\d+\.\d+\.\d+)\]"
+    r"\(https://github\.com/Living-Proof-Labs/collaboration-guidelines/blob/\1/AGENTS\.md\)"
+)
+TASKFILE_GUIDELINES_RE = re.compile(
+    r"#\s*renovate:\s*guidelines\s*\n\s*GUIDELINES_VERSION:\s*'(v\d+\.\d+\.\d+)'"
+)
+MD_LINK_RE = re.compile(r'\]\(([^)\s]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\)')
+
+
+def _strip_yaml_comment(line: str) -> str:
+    in_single = False
+    in_double = False
+    for idx, ch in enumerate(line):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            return line[:idx]
+    return line
+
+
+def _top_level_jobs(workflow_text: str) -> list[str]:
+    if "\njobs:\n" not in workflow_text:
+        return []
+    jobs_section = workflow_text.split("\njobs:\n", 1)[1]
+    names: list[str] = []
+    for line in jobs_section.splitlines():
+        if line and not line.startswith((" ", "\t", "#")):
+            break
+        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            names.append(match.group(1))
+    return names
+
+
+def _job_block(workflow_text: str, job_id: str) -> str | None:
+    marker = f"\n  {job_id}:\n"
+    if marker not in workflow_text:
+        return None
+    rest = workflow_text.split(marker, 1)[1]
+    out: list[str] = []
+    for line in rest.splitlines():
+        if re.match(r"^  [A-Za-z0-9_-]+:\s*$", line):
+            break
+        if line and not line.startswith((" ", "\t", "#")):
+            break
+        out.append(line)
+    return "\n".join(out)
+
+
+def check_repository(root: Path) -> list[str]:
+    """Return a list of deterministic check errors (empty list means pass)."""
+    errors: list[str] = []
+
+    license_path = root / "LICENSE"
+    if not license_path.is_file():
+        errors.append("Missing root LICENSE file (expected Apache-2.0).")
+    else:
+        license_text = license_path.read_text(encoding="utf-8")
+        for token in (
+            "Apache License",
+            "Version 2.0, January 2004",
+            "http://www.apache.org/licenses/",
+        ):
+            if token not in license_text:
+                errors.append(f"LICENSE does not contain expected Apache-2.0 text: {token!r}")
+
+    for forbidden in FORBIDDEN_PYTHON_PACKAGING:
+        if (root / forbidden).exists():
+            errors.append(
+                f"Unexpected Python packaging file {forbidden!r}; release-qualification is workflow-only."
+            )
+
+    agents_path = root / "AGENTS.md"
+    taskfile_path = root / "Taskfile.yml"
+    agents_pin: str | None = None
+    task_pin: str | None = None
+
+    if not agents_path.is_file():
+        errors.append("Missing AGENTS.md.")
+    else:
+        agents_text = agents_path.read_text(encoding="utf-8")
+        match = AGENTS_GUIDELINES_RE.search(agents_text)
+        if not match:
+            errors.append(
+                "AGENTS.md must pin Living-Proof-Labs/collaboration-guidelines at a vX.Y.Z tag with <!-- renovate: guidelines -->."
+            )
+        else:
+            agents_pin = match.group(1)
+        if not re.search(r"`[0-9a-f]{40}`", agents_text):
+            errors.append("AGENTS.md must record the resolved 40-character commit hash.")
+        if re.search(r"collaboration-guidelines/(?:blob|tree)/(?:main|latest)\b", agents_text):
+            errors.append("AGENTS.md must not point collaboration-guidelines at main or latest.")
+
+    if not taskfile_path.is_file():
+        errors.append("Missing Taskfile.yml.")
+    else:
+        task_text = taskfile_path.read_text(encoding="utf-8")
+        match = TASKFILE_GUIDELINES_RE.search(task_text)
+        if not match:
+            errors.append("Taskfile.yml must define GUIDELINES_VERSION with # renovate: guidelines.")
+        else:
+            task_pin = match.group(1)
+        for required_task in (
+            "setup:",
+            "check:",
+            "test:",
+            "verify:",
+            "manual:setup:",
+            "manual:build:",
+            "manual:verify:",
+        ):
+            if not re.search(rf"^\s{{2}}{re.escape(required_task)}\s*$", task_text, re.M):
+                errors.append(f"Taskfile.yml is missing required task {required_task.rstrip(':')}")
+
+    if agents_pin and task_pin and agents_pin != task_pin:
+        errors.append(
+            f"Guidelines tag mismatch: AGENTS.md pins {agents_pin}, Taskfile.yml pins {task_pin}."
+        )
+
+    devcontainer_path = root / ".devcontainer/devcontainer.json"
+    if not devcontainer_path.is_file():
+        errors.append("Missing .devcontainer/devcontainer.json.")
+    else:
+        try:
+            devcfg = json.loads(devcontainer_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in .devcontainer/devcontainer.json: {exc}")
+        else:
+            image = devcfg.get("image", "")
+            if not isinstance(image, str) or not DIGEST_SUFFIX_RE.search(image):
+                errors.append(
+                    ".devcontainer/devcontainer.json image must pin an immutable @sha256 digest."
+                )
+            if ":latest" in str(image):
+                errors.append(".devcontainer/devcontainer.json must not reference :latest.")
+
+    smoke_cfg_path = root / "fixtures/smoke-mock-config.json"
+    if not smoke_cfg_path.is_file():
+        errors.append("Missing fixtures/smoke-mock-config.json.")
+    else:
+        try:
+            cfg = json.loads(smoke_cfg_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in fixtures/smoke-mock-config.json: {exc}")
+        else:
+            if cfg.get("format") != "livingproof-verifier-config/2.0.0":
+                errors.append(
+                    "fixtures/smoke-mock-config.json must have format livingproof-verifier-config/2.0.0."
+                )
+            trial = cfg.get("trial")
+            if not isinstance(trial, dict) or not str(trial.get("name", "")).strip():
+                errors.append("fixtures/smoke-mock-config.json must define trial.name.")
+            evaluators = cfg.get("evaluators")
+            if not isinstance(evaluators, list) or not evaluators:
+                errors.append("fixtures/smoke-mock-config.json must declare at least one evaluator.")
+            else:
+                ev = evaluators[0]
+                module = (ev.get("entrypoint") or {}).get("module") if isinstance(ev, dict) else None
+                args = ev.get("arguments") if isinstance(ev, dict) else None
+                if module != "livingproof_evaluator_mock" or not isinstance(args, list):
+                    errors.append(
+                        "fixtures/smoke-mock-config.json evaluator must invoke livingproof_evaluator_mock."
+                    )
+                elif "--mock" not in args or "pass" not in args:
+                    errors.append(
+                        "fixtures/smoke-mock-config.json evaluator must pass --mock pass."
+                    )
+
+    md_files = [root / "README.md", root / "AGENTS.md"] + sorted((root / "docs").glob("*.md"))
+    for md_path in md_files:
+        if not md_path.is_file():
+            errors.append(f"Missing expected Markdown file: {md_path.relative_to(root)}")
+            continue
+        text = md_path.read_text(encoding="utf-8")
+        if "SPDX-License-Identifier: Apache-2.0" not in text:
+            errors.append(f"{md_path.relative_to(root)} is missing SPDX-License-Identifier header.")
+        rel_dir = md_path.relative_to(root).parent.as_posix()
+        in_fence = False
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if line.strip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            for match in MD_LINK_RE.finditer(line):
+                target = match.group(1)
+                parsed = urlsplit(target)
+                if parsed.scheme or parsed.netloc or not parsed.path or parsed.path.startswith("/"):
+                    continue
+                resolved = posixpath.normpath(posixpath.join(rel_dir, parsed.path))
+                if not (root / resolved).exists():
+                    errors.append(
+                        f"Broken local link in {md_path.relative_to(root)}:{lineno} -> {target}"
+                    )
+
+    workflows_dir = root / ".github/workflows"
+    workflows = sorted(workflows_dir.glob("*.yml")) if workflows_dir.is_dir() else []
+    if not workflows:
+        errors.append("Missing workflow files under .github/workflows/.")
+    for wf in workflows:
+        rel = wf.relative_to(root).as_posix()
+        text = wf.read_text(encoding="utf-8")
+        if "SPDX-License-Identifier: Apache-2.0" not in text:
+            errors.append(f"{rel} is missing SPDX-License-Identifier: Apache-2.0.")
+        for lineno, raw_line in enumerate(text.splitlines(), 1):
+            clean = _strip_yaml_comment(raw_line)
+            use_match = ANY_USE_RE.match(clean)
+            if use_match:
+                ref = use_match.group(1)
+                if not ref.startswith("./"):
+                    if not SHA_USE_RE.match(raw_line):
+                        errors.append(
+                            f"{rel}:{lineno} uses {ref!r} without a 40-char SHA pin and # vX.Y.Z tag comment."
+                        )
+            for ghcr_match in GHCR_REF_RE.finditer(clean):
+                img = ghcr_match.group(0)
+                if ":latest" in img or not DIGEST_SUFFIX_RE.search(img):
+                    errors.append(
+                        f"{rel}:{lineno} container image {img!r} must pin a @sha256 digest (not :latest)."
+                    )
+        for forbidden_token, reason in (
+            ("pull_request_target", "pull_request_target is forbidden"),
+            ("pages: write", "GitHub Pages write permission is forbidden while private"),
+            ("id-token: write", "OIDC id-token write is forbidden while private"),
+            ("actions/deploy-pages", "deploy-pages is forbidden while private"),
+            ("actions/upload-pages-artifact", "upload-pages-artifact is forbidden while private"),
+            ("publish-pr-previews", "Pages preview deployment is forbidden while private"),
+        ):
+            if forbidden_token in text:
+                errors.append(f"{rel} contains {forbidden_token!r}: {reason}.")
+
+    verify_wf = workflows_dir / "verify.yml"
+    if not verify_wf.is_file():
+        errors.append("Missing .github/workflows/verify.yml.")
+    else:
+        vtext = verify_wf.read_text(encoding="utf-8")
+        if "merge_group:" not in vtext or "checks_requested" not in vtext:
+            errors.append(".github/workflows/verify.yml must trigger on merge_group checks_requested.")
+        if "pull_request:" not in vtext:
+            errors.append(".github/workflows/verify.yml must trigger on pull_request.")
+        jobs = _top_level_jobs(vtext)
+        if "verification-gate" not in jobs:
+            errors.append(".github/workflows/verify.yml must define a verification-gate job.")
+        else:
+            gate = _job_block(vtext, "verification-gate") or ""
+            if not re.search(r"^\s{4}name:\s*Repository verification gate\s*$", gate, re.M):
+                errors.append(
+                    ".github/workflows/verify.yml verification-gate must be named 'Repository verification gate'."
+                )
+            if "if: always()" not in gate:
+                errors.append(".github/workflows/verify.yml verification-gate must use if: always().")
+            needs_match = re.search(r"^\s{4}needs:\s*\[([^\]]+)\]", gate, re.M)
+            other_jobs = sorted(j for j in jobs if j != "verification-gate")
+            if not needs_match:
+                errors.append(".github/workflows/verify.yml verification-gate must declare needs: [...].")
+            else:
+                declared = sorted(s.strip() for s in needs_match.group(1).split(",") if s.strip())
+                if declared != other_jobs:
+                    errors.append(
+                        f"verification-gate needs {declared} does not match workflow jobs {other_jobs}."
+                    )
+            req_match = re.search(r"^\s{10}required-jobs:\s*(.+)$", gate, re.M)
+            if not req_match:
+                errors.append(".github/workflows/verify.yml verification-gate must set required-jobs.")
+            else:
+                req_jobs = sorted(s.strip() for s in re.split(r"[\s,]+", req_match.group(1)) if s.strip())
+                if req_jobs != other_jobs:
+                    errors.append(
+                        f"verification-gate required-jobs {req_jobs} does not match jobs {other_jobs}."
+                    )
+            skips_match = re.search(r"^\s{10}allowed-skips:\s*'([^']*)'\s*$", gate, re.M)
+            if not skips_match:
+                errors.append(".github/workflows/verify.yml verification-gate must set allowed-skips.")
+            else:
+                try:
+                    skips = json.loads(skips_match.group(1))
+                except json.JSONDecodeError as exc:
+                    errors.append(f"Invalid JSON in verification-gate allowed-skips: {exc}")
+                else:
+                    if not isinstance(skips, dict) or skips.get("pull_request"):
+                        errors.append(
+                            "verification-gate allowed-skips must be a mapping and must not allow skips on pull_request."
+                        )
+
+    manual_wf = workflows_dir / "manual.yml"
+    if not manual_wf.is_file():
+        errors.append("Missing .github/workflows/manual.yml.")
+    else:
+        mtext = manual_wf.read_text(encoding="utf-8")
+        if "build-manual@" not in mtext or "mode: preview" not in mtext:
+            errors.append(".github/workflows/manual.yml must invoke build-manual in mode: preview.")
+
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run fast deterministic repository, workflow, pin, and link checks."
+    )
+    parser.add_argument(
+        "root",
+        nargs="?",
+        default=str(Path(__file__).resolve().parents[1]),
+        help="Repository root directory to inspect (defaults to this repository).",
+    )
+    args = parser.parse_args(argv)
+    root = Path(args.root).resolve()
+    errors = check_repository(root)
+    if errors:
+        print(f"Deterministic checks failed for {root} ({len(errors)} issue(s)):", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+    print(f"Deterministic checks passed for {root}.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

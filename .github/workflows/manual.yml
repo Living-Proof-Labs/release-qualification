@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Repository manual
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  manual:
+    name: Repository manual preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
+        with:
+          mode: preview
+      - name: Publish individual manual checks
+        id: tests
+        if: ${{ !cancelled() && hashFiles('artifacts/manual/tests.xml') != '' }}
+        uses: dorny/test-reporter@dc3a92680fcc15842eef52e8c4606ea7ce6bd3f3 # v2.1.1
+        with:
+          name: Repository manual checks
+          path: artifacts/manual/tests.xml
+          reporter: java-junit
+          use-actions-summary: 'true'
+          list-tests: all
+          fail-on-error: 'true'
+          fail-on-empty: 'true'
+      - name: Verify complete manual check summary
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        env:
+          PASSED: ${{ steps.tests.outputs.passed }}
+          FAILED: ${{ steps.tests.outputs.failed }}
+          SKIPPED: ${{ steps.tests.outputs.skipped }}
+        run: |
+          set -euo pipefail
+          for count in "$PASSED" "$FAILED" "$SKIPPED"; do
+            [[ "$count" =~ ^[0-9]+$ ]]
+          done
+          emitted=$(grep -o '<testcase[[:space:]>]' artifacts/manual/tests.xml | wc -l)
+          ingested=$((PASSED + FAILED + SKIPPED))
+          echo "Manual checks: $ingested ingested / $emitted emitted (passed=$PASSED failed=$FAILED skipped=$SKIPPED)" >> "$GITHUB_STEP_SUMMARY"
+          test "$emitted" -gt 0
+          test "$ingested" -eq "$emitted"
+          test "$FAILED" -eq 0
+          test "$SKIPPED" -eq 0

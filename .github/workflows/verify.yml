@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Verify
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, closed]
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.0.20@sha256:57776df63d5dcadf39345d3fe7e6f6cb55b52fb5f2fd8761f7c24daeb90ff6b5
+
+jobs:
+  check:
+    name: Deterministic checks
+    if: github.event.action != 'closed'
+    # This workflow-only repository publishes no tooling image; CI uses Ubuntu 24.04
+    # with Python 3.12 and pinned Task 3.54.0, while the mock smoke runs inside RUNTIME.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: '3.54.0'
+      - run: |
+          task setup
+          task verify
+      - name: Publish individual test summary
+        id: tests
+        if: ${{ !cancelled() && hashFiles('artifacts/tests.xml') != '' }}
+        uses: dorny/test-reporter@dc3a92680fcc15842eef52e8c4606ea7ce6bd3f3 # v2.1.1
+        with:
+          name: Deterministic repository checks
+          path: artifacts/tests.xml
+          reporter: java-junit
+          use-actions-summary: 'true'
+          list-tests: all
+          fail-on-error: 'true'
+          fail-on-empty: 'true'
+      - name: Retain check test reports
+        id: artifact
+        if: ${{ !cancelled() && hashFiles('artifacts/tests.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deterministic-check-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/tests.xml
+          retention-days: 14
+          if-no-files-found: error
+      - name: Verify complete test publication
+        if: ${{ !cancelled() }}
+        env:
+          PASSED: ${{ steps.tests.outputs.passed }}
+          FAILED: ${{ steps.tests.outputs.failed }}
+          SKIPPED: ${{ steps.tests.outputs.skipped }}
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          test -s artifacts/tests.xml
+          for count in "$PASSED" "$FAILED" "$SKIPPED"; do
+            [[ "$count" =~ ^[0-9]+$ ]]
+          done
+          emitted=$(grep -o '<testcase[[:space:]>]' artifacts/tests.xml | wc -l)
+          ingested=$((PASSED + FAILED + SKIPPED))
+          echo "Check report artifact (14 days): $ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Individual cases: $ingested ingested / $emitted emitted (passed=$PASSED failed=$FAILED skipped=$SKIPPED)" >> "$GITHUB_STEP_SUMMARY"
+          test "$emitted" -gt 0
+          test "$ingested" -eq "$emitted"
+          test "$FAILED" -eq 0
+          test "$SKIPPED" -eq 0
+
+  smoke:
+    name: Mock Verify -> Results -> Report smoke
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run mock verification
+        id: verify
+        uses: Living-Proof-Labs/verify-action@fe40ac39bf38c1ab60ef175bed74a685cbc557b9 # v1.7.1
+        with:
+          image: ${{ env.RUNTIME }}
+          config: fixtures/smoke-mock-config.json
+          output: ${{ runner.temp }}/smoke-results
+          robot: mock
+          sim: mock
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Require verified mock run and provenance
+        env:
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUNTIME_REF: ${{ env.RUNTIME }}
+        run: |
+          set -euo pipefail
+          test "$VERDICT" = PASS
+          test -n "$RUN_ID"
+          test -f "$RUN_JSON"
+          python3 - "$RUN_JSON" "$RUN_ID" "$EXPECTED_COMMIT" "$RUNTIME_REF" <<'PYTHON'
+          import json
+          import sys
+          from pathlib import Path
+
+          doc = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          run_id, expected_commit, runtime_ref = sys.argv[2], sys.argv[3], sys.argv[4]
+          expected_digest = runtime_ref.split("@", 1)[1]
+          assert doc["id"] == run_id, doc
+          assert doc["verdict"] == "PASS", doc
+          provenance = doc["provenance"]
+          assert provenance["robot"]["name"] == "mock", provenance
+          assert provenance["simulator"]["name"] == "mock", provenance
+          assert provenance["commit"] == expected_commit, provenance
+          assert provenance["ci_run_url"], provenance
+          image = provenance["image"]
+          assert image["digest"] == expected_digest, image
+          assert image["ref"].endswith("@" + expected_digest), image
+          PYTHON
+      - name: Save verification results artifact
+        id: results
+        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
+        with:
+          source: ${{ runner.temp }}/smoke-results
+          run-id: ${{ steps.verify.outputs.run_id }}
+          retention-days: '14'
+      - name: Assemble and upload smoke report
+        id: report
+        uses: Living-Proof-Labs/report-action@a0260bd1b2977a5639f75582ba8594446ef95575 # v1.10.0
+        with:
+          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
+          image: ${{ env.RUNTIME }}
+          output: ${{ runner.temp }}/smoke-report
+          artifact-name: smoke-report-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify assembled smoke report and record evidence
+        env:
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RESULTS_NAME: ${{ steps.results.outputs.artifact-name }}
+          RESULTS_ID: ${{ steps.results.outputs.artifact-id }}
+          REPORT_NAME: smoke-report-${{ github.run_id }}-${{ github.run_attempt }}
+          REPORT_DIR: ${{ runner.temp }}/smoke-report
+          RUNTIME_REF: ${{ env.RUNTIME }}
+        run: |
+          set -euo pipefail
+          test -s "$REPORT_DIR/index.html"
+          test -s "$REPORT_DIR/index.json"
+          test -s "$REPORT_DIR/runs/$RUN_ID/run.json"
+          python3 - "$REPORT_DIR" "$RUN_ID" <<'PYTHON'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_dir = Path(sys.argv[1])
+          run_id = sys.argv[2]
+          index = json.loads((report_dir / "index.json").read_text(encoding="utf-8"))
+          assert index["count"] == 1, index
+          assert [run["id"] for run in index["runs"]] == [run_id], index
+          PYTHON
+          {
+            echo "### Mock Verify -> Results -> Report smoke"
+            echo ""
+            echo "- Verdict: \`$VERDICT\`"
+            echo "- Run ID: \`$RUN_ID\`"
+            echo "- Runtime image: \`$RUNTIME_REF\`"
+            echo "- Results artifact: \`$RESULTS_NAME\` (id \`$RESULTS_ID\`, 14-day retention)"
+            echo "- Report artifact: \`$REPORT_NAME\`"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  manual:
+    if: github.event.action != 'closed'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/manual.yml
+
+  release-candidate:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.action != 'closed'
+    permissions:
+      contents: read
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
+
+  verification-gate:
+    name: Repository verification gate
+    if: always() && github.event.action != 'closed'
+    needs: [check, smoke, manual, release-candidate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
+        with:
+          needs: ${{ toJSON(needs) }}
+          required-jobs: check, smoke, manual, release-candidate
+          allowed-skips: '{"push":["release-candidate"],"workflow_dispatch":["release-candidate"],"merge_group":["release-candidate"]}'
