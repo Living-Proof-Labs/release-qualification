@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Qualify public History selection
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/qualify-public-history.yml
+      - tools/public_history.py
+      - docs/public-history-qualification.md
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  qualify-public-history:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - name: Generate four mock Results stores
+        id: fixture
+        run: |
+          uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
+            python tools/public_history.py fixture "$RUNNER_TEMP/publication-fixtures" "$GITHUB_OUTPUT"
+      - name: Save published-a
+        id: save-0
+        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        with:
+          source: ${{ runner.temp }}/publication-fixtures/published-a
+          run-id: ${{ steps.fixture.outputs['published-a-run'] }}
+          artifact-name: livingproof-results-${{ steps.fixture.outputs['published-a-run'] }}-r1
+          retention-days: 7
+      - name: Save pr-only
+        id: save-1
+        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        with:
+          source: ${{ runner.temp }}/publication-fixtures/pr-only
+          run-id: ${{ steps.fixture.outputs['pr-only-run'] }}
+          artifact-name: livingproof-results-${{ steps.fixture.outputs['pr-only-run'] }}-r1
+          retention-days: 7
+      - name: Save main-no-publish
+        id: save-2
+        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        with:
+          source: ${{ runner.temp }}/publication-fixtures/main-no-publish
+          run-id: ${{ steps.fixture.outputs['main-no-publish-run'] }}
+          artifact-name: livingproof-results-${{ steps.fixture.outputs['main-no-publish-run'] }}-r1
+          retention-days: 7
+      - name: Save published-d
+        id: save-3
+        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        with:
+          source: ${{ runner.temp }}/publication-fixtures/published-d
+          run-id: ${{ steps.fixture.outputs['published-d-run'] }}
+          artifact-name: livingproof-results-${{ steps.fixture.outputs['published-d-run'] }}-r1
+          retention-days: 7
+      - name: Assemble the explicitly selected snapshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          A_ARTIFACT: ${{ steps.save-0.outputs.artifact-id }}
+          A_RUN: ${{ steps.fixture.outputs['published-a-run'] }}
+          A_SHA: ${{ steps.fixture.outputs['published-a-sha'] }}
+          D_ARTIFACT: ${{ steps.save-3.outputs.artifact-id }}
+          D_RUN: ${{ steps.fixture.outputs['published-d-run'] }}
+          D_SHA: ${{ steps.fixture.outputs['published-d-sha'] }}
+        run: |
+          set -euo pipefail
+          jq -n --argjson a "$A_ARTIFACT" --arg id_a "$A_RUN" --arg sha_a "$A_SHA" \
+                --argjson d "$D_ARTIFACT" --arg id_d "$D_RUN" --arg sha_d "$D_SHA" \
+            '[{artifact_id:$a,run_id:$id_a,manifest_sha256:$sha_a},
+              {artifact_id:$d,run_id:$id_d,manifest_sha256:$sha_d}]' > "$RUNNER_TEMP/approved.json"
+          uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
+            --with livingproof-results-github-actions==4.5.0 --with livingproof-reporter==5.5.1 \
+            python tools/public_history.py assemble "$GITHUB_REPOSITORY" \
+            "$RUNNER_TEMP/approved.json" "$RUNNER_TEMP/public-history"
+          jq '.[0].manifest_sha256 = ("0" * 64)' "$RUNNER_TEMP/approved.json" > "$RUNNER_TEMP/mismatched.json"
+          if uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
+            --with livingproof-results-github-actions==4.5.0 --with livingproof-reporter==5.5.1 \
+            python tools/public_history.py assemble "$GITHUB_REPOSITORY" \
+            "$RUNNER_TEMP/mismatched.json" "$RUNNER_TEMP/unapproved-history" \
+            > "$RUNNER_TEMP/mismatched.log" 2>&1; then
+            echo "Mismatched manifest was accepted" >&2
+            exit 1
+          fi
+          grep -F 'Selected artifact does not match the approved run or revision' "$RUNNER_TEMP/mismatched.log"
+          test ! -e "$RUNNER_TEMP/unapproved-history"
+      - name: Require exact History and evidence in the candidate bundle
+        env:
+          A_RUN: ${{ steps.fixture.outputs['published-a-run'] }}
+          B_RUN: ${{ steps.fixture.outputs['pr-only-run'] }}
+          C_RUN: ${{ steps.fixture.outputs['main-no-publish-run'] }}
+          D_RUN: ${{ steps.fixture.outputs['published-d-run'] }}
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/public-history"
+          test -s "$site/index.html"
+          jq -e --arg a "$A_RUN" --arg d "$D_RUN" '
+            .count == 2 and ([.runs[].id] | sort) == ([$a, $d] | sort)
+          ' "$site/index.json"
+          test -s "$site/runs/$A_RUN/evidence/published-a.txt"
+          test -s "$site/runs/$D_RUN/evidence/published-d.txt"
+          tar -cf "$RUNNER_TEMP/qualified-history.tar" -C "$site" .
+          tar -tf "$RUNNER_TEMP/qualified-history.tar" > "$RUNNER_TEMP/qualified-history-files.txt"
+          if grep -F -e "$B_RUN" -e "$C_RUN" -e pr-only.txt -e main-no-publish.txt \
+            "$RUNNER_TEMP/qualified-history-files.txt"; then
+            echo "Unapproved run or evidence would be published" >&2
+            exit 1
+          fi
+      - name: Retain the synthetic qualification artifact only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qualified-public-history-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/qualified-history.tar
+            ${{ runner.temp }}/qualified-history-files.txt
+          if-no-files-found: error
+          retention-days: 7

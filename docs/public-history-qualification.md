@@ -1,0 +1,7 @@
+# Qualify public report History
+
+Public assembly must read an approved list of exact Results artifact IDs, run UUIDs and manifest hashes. Saving a run (even on main) is not permission to publish it. Approve at most one snapshot per run. Keep the approval list in the trusted release process; never derive it from a branch, prefix, workflow listing or untrusted PR.
+
+The PR-only qualification workflow saves four mock fixtures under the normal Results prefix, modeling two approved publications, a PR-only run, and a main dispatch with publishing off. It uses the released Results loader in exact-ID mode, combines only the approved snapshots with Results, and checks Reporter's index and the candidate tar. An unapproved run's evidence must not be packaged at all. The first proof models the event cases in one run; it does not run or deploy the real customer workflow.
+
+This PR does not deploy anything or change the customer template. Before template adoption, exercise the real producer events in qualification (including a non-publishing main dispatch), verify the approved selection is supplied by the release workflow, and have the release owner review the published candidate.
