@@ -1,0 +1,28 @@
+{
+  "format": "livingproof-verifier-config/2.0.0",
+  "trial": {
+    "name": "release-qualification-smoke"
+  },
+  "evaluators": [
+    {
+      "format": "livingproof-evaluator-implementation/2",
+      "id": "mock-evaluator-pass",
+      "grading": "none",
+      "entrypoint": {
+        "module": "livingproof_evaluator_mock"
+      },
+      "arguments": [
+        "--mock",
+        "pass",
+        "{evidence_manifest}",
+        "--out",
+        "{result}"
+      ],
+      "exit_codes": {
+        "0": "result",
+        "2": "refused"
+      },
+      "result": "livingproof-evaluator-result/2.0.0"
+    }
+  ]
+}

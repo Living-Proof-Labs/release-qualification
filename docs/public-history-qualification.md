@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Qualify public report History
 
 Public assembly must read an approved list of exact Results artifact IDs, run UUIDs and manifest hashes. Saving a run (even on main) is not permission to publish it. Approve at most one snapshot per run. Keep the approval list in the trusted release process; never derive it from a branch, prefix, workflow listing or untrusted PR.
