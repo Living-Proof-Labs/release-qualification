@@ -51,7 +51,16 @@ class _JUnitResult(unittest.TextTestResult):
     def addSuccess(self, test: unittest.TestCase) -> None:
         super().addSuccess(test)
         cls, name = self._split_id(test)
-        self.cases.append({"classname": cls, "name": name, "time": self._elapsed(test), "status": "passed", "message": None, "detail": None})
+        self.cases.append(
+            {
+                "classname": cls,
+                "name": name,
+                "time": self._elapsed(test),
+                "status": "passed",
+                "message": None,
+                "detail": None,
+            }
+        )
 
     def addFailure(self, test: unittest.TestCase, err) -> None:
         super().addFailure(test, err)
@@ -92,6 +101,61 @@ class _JUnitResult(unittest.TextTestResult):
                 "status": "skipped",
                 "message": reason,
                 "detail": None,
+            }
+        )
+
+    def addExpectedFailure(self, test: unittest.TestCase, err) -> None:
+        super().addExpectedFailure(test, err)
+        cls, name = self._split_id(test)
+        self.cases.append(
+            {
+                "classname": cls,
+                "name": name,
+                "time": self._elapsed(test),
+                "status": "passed",
+                "message": None,
+                "detail": None,
+            }
+        )
+
+    def addUnexpectedSuccess(self, test: unittest.TestCase) -> None:
+        super().addUnexpectedSuccess(test)
+        cls, name = self._split_id(test)
+        self.cases.append(
+            {
+                "classname": cls,
+                "name": name,
+                "time": self._elapsed(test),
+                "status": "failure",
+                "message": "Unexpected success",
+                "detail": "Test decorated with @expectedFailure unexpectedly passed.",
+            }
+        )
+
+    def addSubTest(self, test: unittest.TestCase, subtest: unittest.TestCase, err) -> None:
+        super().addSubTest(test, subtest, err)
+        cls, name = self._split_id(subtest)
+        if err is None:
+            self.cases.append(
+                {
+                    "classname": cls,
+                    "name": name,
+                    "time": 0.0,
+                    "status": "passed",
+                    "message": None,
+                    "detail": None,
+                }
+            )
+            return
+        status = "failure" if issubclass(err[0], test.failureException) else "error"
+        self.cases.append(
+            {
+                "classname": cls,
+                "name": name,
+                "time": 0.0,
+                "status": status,
+                "message": str(err[1]),
+                "detail": self._exc_info_to_string(err, subtest),
             }
         )
 

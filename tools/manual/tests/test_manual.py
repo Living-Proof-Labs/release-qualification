@@ -39,7 +39,8 @@ def test_required_pages_and_metadata_exist() -> None:
 
 def test_every_local_link_resolves() -> None:
     pages = sorted(HTML.rglob("*.html"))
-    assert len(pages) >= len(REQUIRED_PAGES) - 2
+    expected_html_count = sum(1 for rel in REQUIRED_PAGES if rel.endswith(".html"))
+    assert len(pages) >= expected_html_count
     broken = []
     for path in pages:
         rel = path.relative_to(HTML).as_posix()

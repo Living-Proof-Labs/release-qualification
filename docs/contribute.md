@@ -13,7 +13,9 @@ request and request an independent review before merging.
 task setup
 task verify
 task manual:setup
-DOCS_BRAND_CSS=/path/to/brand.css task manual:build
+gh api repos/Living-Proof-Labs/living-proof-labs.github.io/contents/brand/docs/brand.css?ref=v2.4.2 \
+  --jq .content | base64 -d > artifacts/manual/brand.css
+task manual:build
 task manual:verify
 ```
 

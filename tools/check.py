@@ -16,7 +16,7 @@ SHA_USE_RE = re.compile(
     r"^\s*(?:-\s*)?uses:\s*([^\s@#]+)@([0-9a-f]{40})\s+#\s*(v\d+\.\d+\.\d+)\s*$"
 )
 ANY_USE_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)")
-GHCR_REF_RE = re.compile(r"ghcr\.io/[^\s'\"]+")
+IMAGE_KEY_RE = re.compile(r"^\s*(?:-\s*)?(?:image|image-ref|RUNTIME):\s*['\"]?([^\s'\"]+)['\"]?\s*$")
 DIGEST_SUFFIX_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
 AGENTS_GUIDELINES_RE = re.compile(
     r"<!--\s*renovate:\s*guidelines\s*-->\s*\n\[collaboration-guidelines\s+(v\d+\.\d+\.\d+)\]"
@@ -26,6 +26,12 @@ TASKFILE_GUIDELINES_RE = re.compile(
     r"#\s*renovate:\s*guidelines\s*\n\s*GUIDELINES_VERSION:\s*'(v\d+\.\d+\.\d+)'"
 )
 MD_LINK_RE = re.compile(r'\]\(([^)\s]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\)')
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+NON_SKIPPABLE_GATE_JOBS = ("check", "smoke", "manual")
+EXPECTED_LOCK_HEADER = (
+    "#    uv pip compile tools/manual/requirements.in "
+    "--generate-hashes --output-file=tools/manual/requirements.lock"
+)
 
 
 def _strip_yaml_comment(line: str) -> str:
@@ -39,6 +45,30 @@ def _strip_yaml_comment(line: str) -> str:
         elif ch == "#" and not in_single and not in_double:
             return line[:idx]
     return line
+
+
+def _markdown_anchors(text: str) -> set[str]:
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    in_fence = False
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = HEADING_RE.match(line)
+        if not match:
+            continue
+        raw = re.sub(r"`([^`]*)`", r"\1", match.group(2))
+        raw = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", raw)
+        slug = re.sub(r"[^\w\s-]", "", raw.lower()).strip().replace(" ", "-")
+        if not slug:
+            continue
+        seen = counts.get(slug, 0)
+        anchors.add(slug if seen == 0 else f"{slug}-{seen}")
+        counts[slug] = seen + 1
+    return anchors
 
 
 def _top_level_jobs(workflow_text: str) -> list[str]:
@@ -140,6 +170,17 @@ def check_repository(root: Path) -> list[str]:
             f"Guidelines tag mismatch: AGENTS.md pins {agents_pin}, Taskfile.yml pins {task_pin}."
         )
 
+    lock_path = root / "tools/manual/requirements.lock"
+    if not lock_path.is_file():
+        errors.append("Missing tools/manual/requirements.lock.")
+    else:
+        header_lines = lock_path.read_text(encoding="utf-8").splitlines()[:4]
+        if len(header_lines) < 2 or header_lines[1] != EXPECTED_LOCK_HEADER:
+            errors.append(
+                "tools/manual/requirements.lock header must match "
+                f"{EXPECTED_LOCK_HEADER!r} (no -o or /tmp paths)."
+            )
+
     devcontainer_path = root / ".devcontainer/devcontainer.json"
     if not devcontainer_path.is_file():
         errors.append("Missing .devcontainer/devcontainer.json.")
@@ -189,10 +230,19 @@ def check_repository(root: Path) -> list[str]:
                         "fixtures/smoke-mock-config.json evaluator must pass --mock pass."
                     )
 
-    md_files = [root / "README.md", root / "AGENTS.md"] + sorted((root / "docs").glob("*.md"))
+    docs_dir = root / "docs"
+    doc_md_files = sorted(docs_dir.rglob("*.md")) if docs_dir.is_dir() else []
+    md_files = [root / "README.md", root / "AGENTS.md"] + doc_md_files
+    anchors_cache: dict[Path, set[str]] = {}
     for md_path in md_files:
         if not md_path.is_file():
             errors.append(f"Missing expected Markdown file: {md_path.relative_to(root)}")
+            continue
+        text = md_path.read_text(encoding="utf-8")
+        anchors_cache[md_path.resolve()] = _markdown_anchors(text)
+
+    for md_path in md_files:
+        if not md_path.is_file():
             continue
         text = md_path.read_text(encoding="utf-8")
         if "SPDX-License-Identifier: Apache-2.0" not in text:
@@ -208,16 +258,41 @@ def check_repository(root: Path) -> list[str]:
             for match in MD_LINK_RE.finditer(line):
                 target = match.group(1)
                 parsed = urlsplit(target)
-                if parsed.scheme or parsed.netloc or not parsed.path or parsed.path.startswith("/"):
+                if parsed.scheme or parsed.netloc:
+                    continue
+                if parsed.path.startswith("/"):
+                    errors.append(
+                        f"Site-absolute local link in {md_path.relative_to(root)}:{lineno} -> {target}"
+                    )
+                    continue
+                if not parsed.path:
+                    if parsed.fragment and parsed.fragment not in anchors_cache[md_path.resolve()]:
+                        errors.append(
+                            f"Broken local anchor in {md_path.relative_to(root)}:{lineno} -> #{parsed.fragment}"
+                        )
                     continue
                 resolved = posixpath.normpath(posixpath.join(rel_dir, parsed.path))
-                if not (root / resolved).exists():
+                target_path = root / resolved
+                if not target_path.exists():
                     errors.append(
                         f"Broken local link in {md_path.relative_to(root)}:{lineno} -> {target}"
                     )
+                elif parsed.fragment and target_path.suffix == ".md":
+                    target_anchors = anchors_cache.get(target_path.resolve())
+                    if target_anchors is None:
+                        target_anchors = _markdown_anchors(target_path.read_text(encoding="utf-8"))
+                        anchors_cache[target_path.resolve()] = target_anchors
+                    if parsed.fragment not in target_anchors:
+                        errors.append(
+                            f"Broken local anchor in {md_path.relative_to(root)}:{lineno} -> {target}"
+                        )
 
     workflows_dir = root / ".github/workflows"
-    workflows = sorted(workflows_dir.glob("*.yml")) if workflows_dir.is_dir() else []
+    workflows = (
+        sorted(list(workflows_dir.glob("*.yml")) + list(workflows_dir.glob("*.yaml")))
+        if workflows_dir.is_dir()
+        else []
+    )
     if not workflows:
         errors.append("Missing workflow files under .github/workflows/.")
     for wf in workflows:
@@ -235,12 +310,14 @@ def check_repository(root: Path) -> list[str]:
                         errors.append(
                             f"{rel}:{lineno} uses {ref!r} without a 40-char SHA pin and # vX.Y.Z tag comment."
                         )
-            for ghcr_match in GHCR_REF_RE.finditer(clean):
-                img = ghcr_match.group(0)
-                if ":latest" in img or not DIGEST_SUFFIX_RE.search(img):
-                    errors.append(
-                        f"{rel}:{lineno} container image {img!r} must pin a @sha256 digest (not :latest)."
-                    )
+            img_match = IMAGE_KEY_RE.match(clean)
+            if img_match:
+                img = img_match.group(1)
+                if not img.startswith("${{"):
+                    if ":latest" in img or not DIGEST_SUFFIX_RE.search(img):
+                        errors.append(
+                            f"{rel}:{lineno} container image {img!r} must pin a @sha256 digest (not :latest)."
+                        )
         for forbidden_token, reason in (
             ("pull_request_target", "pull_request_target is forbidden"),
             ("pages: write", "GitHub Pages write permission is forbidden while private"),
@@ -248,6 +325,7 @@ def check_repository(root: Path) -> list[str]:
             ("actions/deploy-pages", "deploy-pages is forbidden while private"),
             ("actions/upload-pages-artifact", "upload-pages-artifact is forbidden while private"),
             ("publish-pr-previews", "Pages preview deployment is forbidden while private"),
+            ("mode: release", "manual release mode is forbidden while private"),
         ):
             if forbidden_token in text:
                 errors.append(f"{rel} contains {forbidden_token!r}: {reason}.")
@@ -270,7 +348,7 @@ def check_repository(root: Path) -> list[str]:
                 errors.append(
                     ".github/workflows/verify.yml verification-gate must be named 'Repository verification gate'."
                 )
-            if "if: always()" not in gate:
+            if not re.search(r"^\s{4}if:\s*always\(\)\s*$", gate, re.M):
                 errors.append(".github/workflows/verify.yml verification-gate must use if: always().")
             needs_match = re.search(r"^\s{4}needs:\s*\[([^\]]+)\]", gate, re.M)
             other_jobs = sorted(j for j in jobs if j != "verification-gate")
@@ -304,13 +382,32 @@ def check_repository(root: Path) -> list[str]:
                         errors.append(
                             "verification-gate allowed-skips must be a mapping and must not allow skips on pull_request."
                         )
+                    else:
+                        for event_name, skipped_jobs in skips.items():
+                            if not isinstance(skipped_jobs, list) or not all(
+                                isinstance(j, str) for j in skipped_jobs
+                            ):
+                                errors.append(
+                                    f"verification-gate allowed-skips[{event_name!r}] must be a list of strings."
+                                )
+                                continue
+                            disallowed = set(skipped_jobs) & set(NON_SKIPPABLE_GATE_JOBS)
+                            if disallowed:
+                                errors.append(
+                                    f"verification-gate allowed-skips[{event_name!r}] must not skip {sorted(disallowed)}."
+                                )
+                        for required_event in ("merge_group", "push", "workflow_dispatch"):
+                            if skips.get(required_event) != ["release-candidate"]:
+                                errors.append(
+                                    f"verification-gate allowed-skips[{required_event!r}] must allow only ['release-candidate']."
+                                )
 
     manual_wf = workflows_dir / "manual.yml"
     if not manual_wf.is_file():
         errors.append("Missing .github/workflows/manual.yml.")
     else:
         mtext = manual_wf.read_text(encoding="utf-8")
-        if "build-manual@" not in mtext or "mode: preview" not in mtext:
+        if "build-manual@" not in mtext or not re.search(r"^\s{10}mode:\s*preview\s*$", mtext, re.M):
             errors.append(".github/workflows/manual.yml must invoke build-manual in mode: preview.")
 
     return errors

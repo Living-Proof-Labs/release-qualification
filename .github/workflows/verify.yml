@@ -3,7 +3,7 @@ name: Verify
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, closed]
+    types: [opened, synchronize, reopened, edited]
   merge_group:
     types: [checks_requested]
   push:
@@ -19,27 +19,38 @@ env:
 jobs:
   check:
     name: Deterministic checks
-    if: github.event.action != 'closed'
     # This workflow-only repository publishes no tooling image; CI uses Ubuntu 24.04
-    # with Python 3.12 and pinned Task 3.54.0, while the mock smoke runs inside RUNTIME.
+    # with pinned Python 3.12 (setup-uv) and pinned Task 3.54.0, while smoke runs in RUNTIME.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
+      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.12'
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: '3.54.0'
-      - run: |
-          task setup
-          task verify
+      - name: Setup deterministic environment
+        run: task setup
+      - name: Run static repository checks
+        id: static_check
+        # Defer failing until after task test emits and publishes individual JUnit results.
+        continue-on-error: true
+        run: task check
+      - name: Run repository unit tests
+        id: unit_tests
+        if: ${{ !cancelled() }}
+        run: task test
       - name: Publish individual test summary
         id: tests
-        if: ${{ !cancelled() && hashFiles('artifacts/tests.xml') != '' }}
-        uses: dorny/test-reporter@dc3a92680fcc15842eef52e8c4606ea7ce6bd3f3 # v2.1.1
+        if: ${{ !cancelled() }}
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: Deterministic repository checks
           path: artifacts/tests.xml
@@ -48,22 +59,38 @@ jobs:
           list-tests: all
           fail-on-error: 'true'
           fail-on-empty: 'true'
+      - name: Publish test check run
+        id: check_run
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        continue-on-error: true
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        with:
+          name: Deterministic repository checks
+          path: artifacts/tests.xml
+          reporter: java-junit
+          use-actions-summary: 'false'
+          list-tests: all
+          fail-on-error: 'true'
+          fail-on-empty: 'true'
       - name: Retain check test reports
         id: artifact
-        if: ${{ !cancelled() && hashFiles('artifacts/tests.xml') != '' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deterministic-check-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/tests.xml
           retention-days: 14
           if-no-files-found: error
-      - name: Verify complete test publication
+      - name: Verify complete test publication and static check outcome
         if: ${{ !cancelled() }}
         env:
+          STATIC_OUTCOME: ${{ steps.static_check.outcome }}
+          UNIT_OUTCOME: ${{ steps.unit_tests.outcome }}
           PASSED: ${{ steps.tests.outputs.passed }}
           FAILED: ${{ steps.tests.outputs.failed }}
           SKIPPED: ${{ steps.tests.outputs.skipped }}
           ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          CHECK_URL: ${{ steps.check_run.outputs.url }}
         run: |
           set -euo pipefail
           test -s artifacts/tests.xml
@@ -72,16 +99,22 @@ jobs:
           done
           emitted=$(grep -o '<testcase[[:space:]>]' artifacts/tests.xml | wc -l)
           ingested=$((PASSED + FAILED + SKIPPED))
-          echo "Check report artifact (14 days): $ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
-          echo "Individual cases: $ingested ingested / $emitted emitted (passed=$PASSED failed=$FAILED skipped=$SKIPPED)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "Check report artifact (14 days): $ARTIFACT_URL"
+            if [[ -n "$CHECK_URL" ]]; then
+              echo "Check run: $CHECK_URL"
+            fi
+            echo "Individual cases: $ingested ingested / $emitted emitted (passed=$PASSED failed=$FAILED skipped=$SKIPPED)"
+          } >> "$GITHUB_STEP_SUMMARY"
           test "$emitted" -gt 0
           test "$ingested" -eq "$emitted"
           test "$FAILED" -eq 0
           test "$SKIPPED" -eq 0
+          test "$STATIC_OUTCOME" = "success"
+          test "$UNIT_OUTCOME" = "success"
 
   smoke:
     name: Mock Verify -> Results -> Report smoke
-    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -150,6 +183,7 @@ jobs:
       - name: Verify assembled smoke report and record evidence
         env:
           RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
           VERDICT: ${{ steps.verify.outputs.verdict }}
           RESULTS_NAME: ${{ steps.results.outputs.artifact-name }}
           RESULTS_ID: ${{ steps.results.outputs.artifact-id }}
@@ -161,6 +195,7 @@ jobs:
           test -s "$REPORT_DIR/index.html"
           test -s "$REPORT_DIR/index.json"
           test -s "$REPORT_DIR/runs/$RUN_ID/run.json"
+          cmp -s "$RUN_JSON" "$REPORT_DIR/runs/$RUN_ID/run.json"
           python3 - "$REPORT_DIR" "$RUN_ID" <<'PYTHON'
           import json
           import sys
@@ -184,20 +219,20 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   manual:
-    if: github.event.action != 'closed'
     permissions:
       contents: read
+      checks: write
     uses: ./.github/workflows/manual.yml
 
   release-candidate:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.action != 'closed'
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
     uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
 
   verification-gate:
     name: Repository verification gate
-    if: always() && github.event.action != 'closed'
+    if: always()
     needs: [check, smoke, manual, release-candidate]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -6,9 +6,9 @@ Cross-repository release qualification for Living Proof Labs across supported
 robot, simulator, and scenario combinations.
 
 Start with the [repository overview](../README.md) for the short local and
-continuous integration paths. While this repository remains private, the manual
-and trial reports are retained as GitHub Actions workflow artifacts rather than
-published on GitHub Pages.
+continuous integration paths, or read the [contribution guide](contribute.md).
+While this repository remains private, the manual and trial reports are retained
+as GitHub Actions workflow artifacts rather than published on GitHub Pages.
 
 ## Verification pipeline
 
@@ -30,4 +30,3 @@ published on GitHub Pages.
 - [Verify Action](https://docs.livingprooflabs.com/verify-action/)
 - [GitHub Actions results storage](https://docs.livingprooflabs.com/livingproof-results-github-actions/)
 - [Report Action](https://docs.livingprooflabs.com/report-action/)
-- [Contribute](contribute.md)
