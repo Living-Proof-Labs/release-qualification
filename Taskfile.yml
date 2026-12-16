@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+version: '3'
+
+vars:
+  # renovate: guidelines
+  GUIDELINES_VERSION: 'v10.0.28'
+
+tasks:
+  default:
+    desc: Show available commands
+    cmds:
+      - task --list
+
+  setup:
+    desc: Verify required local tooling and prepare artifacts directory
+    cmds:
+      - python3 -c "import os, sys; assert sys.version_info >= (3, 12), sys.version; os.makedirs('artifacts', exist_ok=True)"
+
+  check:
+    desc: Run fast deterministic repository, workflow, pin, and link checks
+    cmds:
+      - python3 tools/check.py
+
+  test:
+    desc: Run unit tests and emit JUnit XML to artifacts/tests.xml
+    cmds:
+      - python3 tools/run_tests.py --junit-xml artifacts/tests.xml {{.CLI_ARGS}}
+
+  verify:
+    desc: Run deterministic checks and unit tests
+    cmds:
+      - task: check
+      - task: test
+
+  manual:setup:
+    desc: Install hash-locked manual tools in an isolated environment
+    cmds:
+      - uv venv --python 3.12 .venv-docs
+      - uv pip sync --python .venv-docs/bin/python --require-hashes tools/manual/requirements.lock
+
+  manual:build:
+    desc: Build the repository manual
+    cmds:
+      - .venv-docs/bin/python tools/manual/build.py
+
+  manual:verify:
+    desc: Verify the built repository manual
+    cmds:
+      - .venv-docs/bin/python -m pytest tools/manual/tests -q --junitxml=artifacts/manual/tests.xml
