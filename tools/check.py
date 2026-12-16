@@ -17,6 +17,7 @@ SHA_USE_RE = re.compile(
 )
 ANY_USE_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)")
 IMAGE_KEY_RE = re.compile(r"^\s*(?:-\s*)?(?:image|image-ref|RUNTIME):\s*['\"]?([^\s'\"]+)['\"]?\s*$")
+GHCR_REF_RE = re.compile(r"ghcr\.io/[^\s'\"]+")
 DIGEST_SUFFIX_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
 AGENTS_GUIDELINES_RE = re.compile(
     r"<!--\s*renovate:\s*guidelines\s*-->\s*\n\[collaboration-guidelines\s+(v\d+\.\d+\.\d+)\]"
@@ -318,6 +319,12 @@ def check_repository(root: Path) -> list[str]:
                         errors.append(
                             f"{rel}:{lineno} container image {img!r} must pin a @sha256 digest (not :latest)."
                         )
+            for ghcr_match in GHCR_REF_RE.finditer(clean):
+                img = ghcr_match.group(0)
+                if ":latest" in img or not DIGEST_SUFFIX_RE.search(img):
+                    errors.append(
+                        f"{rel}:{lineno} container image {img!r} must pin a @sha256 digest (not :latest)."
+                    )
         for forbidden_token, reason in (
             ("pull_request_target", "pull_request_target is forbidden"),
             ("pages: write", "GitHub Pages write permission is forbidden while private"),
