@@ -175,6 +175,17 @@ class RepositoryScaffoldTests(unittest.TestCase):
             errors = repo_check.check_repository(copy)
             self.assertTrue(any("must not skip" in err for err in errors), errors)
 
+    def test_rejects_setup_uv_cache_in_check_job(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = self._copy_repo(Path(tmp))
+            wf = copy / ".github/workflows/verify.yml"
+            wf.write_text(
+                wf.read_text(encoding="utf-8").replace("          enable-cache: false\n", ""),
+                encoding="utf-8",
+            )
+            errors = repo_check.check_repository(copy)
+            self.assertTrue(any("enable-cache: false" in err for err in errors), errors)
+
     def test_verification_gate_contract_matches_verify_workflow(self) -> None:
         vtext = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
         gate = repo_check._job_block(vtext, "verification-gate")
