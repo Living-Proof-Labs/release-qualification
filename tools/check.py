@@ -409,6 +409,15 @@ def check_repository(root: Path) -> list[str]:
                                     f"verification-gate allowed-skips[{required_event!r}] must allow only ['release-candidate']."
                                 )
 
+        if "check" in jobs:
+            check_block = _job_block(vtext, "check") or ""
+            if "astral-sh/setup-uv@" in check_block and not re.search(
+                r"^\s*enable-cache:\s*['\"]?false['\"]?\s*$", check_block, re.M
+            ):
+                errors.append(
+                    ".github/workflows/verify.yml check job using setup-uv must set enable-cache: false."
+                )
+
     manual_wf = workflows_dir / "manual.yml"
     if not manual_wf.is_file():
         errors.append("Missing .github/workflows/manual.yml.")
