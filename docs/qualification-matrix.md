@@ -62,7 +62,10 @@ unrelated work.
 ## What each combination records
 
 Each combination is its own job, and every job runs to the end
-(`fail-fast: false`). A job:
+(`fail-fast: false`). The checkout, Verify, Save results and Report steps are the
+customer template v2.0.0 steps, with the same Action pins, inputs and order. Only
+the config path changes, and Report gets an `artifact-name`, which report-action
+asks for when several matrix jobs run in one workflow run. A job:
 
 1. runs the verifier through verify-action against the combination's config;
 2. saves the results with livingproof-results-github-actions;

@@ -56,7 +56,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.combinations) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # From here to Report: the customer template v2.0.0 steps, unchanged except
+      # for the config and the report artifact name each matrix job needs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -74,19 +76,18 @@ jobs:
 
       - name: Save results
         id: results
-        if: ${{ !cancelled() && steps.verify.outputs.run_id != '' }}
         uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
 
       - name: Report
-        if: ${{ !cancelled() && steps.results.outputs.artifact-id != '' }}
         uses: Living-Proof-Labs/report-action@a0260bd1b2977a5639f75582ba8594446ef95575 # v1.10.0
         with:
           target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
+          # report-action: give each matrix job in the same run a different name.
           artifact-name: qualification-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # verify-action sets no outputs when the verifier exits non-zero, so keep
