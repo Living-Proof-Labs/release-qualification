@@ -6,7 +6,9 @@ Cross-repository release qualification for Living Proof Labs across supported
 robot, simulator, and scenario combinations.
 
 Start with the [repository overview](../README.md) for the short local and
-continuous integration paths, or read the [contribution guide](contribute.md).
+continuous integration paths, read the [contribution guide](contribute.md), or
+read the [release guidelines](release-guidelines.md) for when to qualify and who
+decides.
 
 **Review the qualifying results:** the
 [qualification report history](qualification-history.md) links the

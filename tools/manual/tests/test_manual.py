@@ -19,6 +19,7 @@ REQUIRED_PAGES = (
     "tasks.html",
     "docs/contribute.html",
     "docs/qualification-history.html",
+    "docs/release-guidelines.html",
     "docs/reports/index.html",
     "version.html",
     "LICENSE.html",

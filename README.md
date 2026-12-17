@@ -5,8 +5,9 @@
 End-to-end release qualification for Living Proof Labs across supported robot,
 simulator, and scenario combinations.
 
-Start with the [repository manual entry page](docs/index.md) and the
-[contribution guide](docs/contribute.md). The manual and the
+Start with the [repository manual entry page](docs/index.md), the
+[contribution guide](docs/contribute.md) and the
+[release guidelines](docs/release-guidelines.md). The manual and the
 [qualification report history](docs/qualification-history.md) are published at
 [docs.livingprooflabs.com/release-qualification](https://docs.livingprooflabs.com/release-qualification/).
 
@@ -112,6 +113,7 @@ required gate.
 | Path | Purpose |
 | --- | --- |
 | [`AGENTS.md`](AGENTS.md) | Working agreement pinned to `collaboration-guidelines` `v10.0.28` |
+| [`docs/release-guidelines.md`](docs/release-guidelines.md) | When to qualify, what a qualified set is, and who decides |
 | [`Taskfile.yml`](Taskfile.yml) | Standard contributor and continuous integration Task entrypoints |
 | [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) | Development container pinned to the multi-architecture `livingproof` development image |
 | [`.github/workflows/verify.yml`](.github/workflows/verify.yml) | Required deterministic checks, mock smoke test, manual check, and verification gate |

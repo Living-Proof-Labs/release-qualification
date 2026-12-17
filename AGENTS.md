@@ -8,6 +8,11 @@ Read and apply
 and its relevant procedures at that same tag before changing this repository.
 Resolved adoption commit: `8084b8c67004b020e63d3912f620c45c87e88d69`.
 
+The release guidelines for this repository (when to qualify, what a qualified
+set is, who decides) are in [docs/release-guidelines.md](docs/release-guidelines.md).
+They live here, not in the collaboration guidelines. Update the guidelines tag
+deliberately, in a pull request.
+
 ## Local scope, additions, and overrides
 
 - **Workflow-only repository (addition).** This repository hosts
@@ -30,7 +35,8 @@ Resolved adoption commit: `8084b8c67004b020e63d3912f620c45c87e88d69`.
   automerges Renovate updates. This repository does not: versions are chosen
   deliberately. Renovate may open proposals with automerge off, or a
   contributor proposes by hand, and a person selects the candidate set for
-  qualification.
+  qualification. A green update is not evidence that a version belongs in the
+  qualified set.
 - **Qualified sets (addition).** Tags and release records are immutable; fix
   forward with a new set. Promotion to the customer template remains a separate
   decision by Aaron Roller or his delegate.
