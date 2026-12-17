@@ -3,8 +3,9 @@ name: Qualify
 
 # Runs the checked-in matrix (qualification/matrix.json) on demand, and on pull
 # requests that change the stack, the matrix or the candidate overlay, which are
-# intentional batch updates. tools/qualify.py makes every decision. Informational: it is not part of the Repository verification gate,
-# and a red run never blocks unrelated work. Jobs run on Ubuntu 24.04 because
+# intentional batch updates. tools/qualify.py makes every decision.
+# Informational: it is not part of the Repository verification gate, and a red
+# run never blocks unrelated work. Jobs run on Ubuntu 24.04 because
 # verify-action and report-action start the pinned RUNTIME image themselves.
 on:
   workflow_dispatch:
@@ -21,12 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the customer template v2.0.0 baseline.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.0.21@sha256:7787813c17ec4062c6ebb117f9f6ca73181bdbed33e70c65f3c60effdc55cb60
-  # Same overrides as the template, until the image carries world references
-  # (livingproof-worlds#89).
-  VERIFIER_VERSION: '20.8.0'
-  PACKAGES: livingproof-evaluator-run=3.1.9 livingproof-evaluator-scenario=2.2.5
+  # The stack under qualification: the customer template v2.0.3 (verification-report-template#42).
+  # No package overrides: the image carries the verifier and evaluators the config names.
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.1.1@sha256:261b1d398b9a7b3c74e8914be15627b157e5d88b6aa0c74a6431bdb1d2d54bc7
 
 jobs:
   plan:
@@ -46,7 +44,7 @@ jobs:
           persist-credentials: false
       - name: Plan the matrix, the stack and any candidate overlay
         id: plan
-        run: python3 tools/qualify.py plan --event "$GITHUB_EVENT_NAME" --verifier-version "$VERIFIER_VERSION" --packages "$PACKAGES" >> "$GITHUB_OUTPUT"
+        run: python3 tools/qualify.py plan --event "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
 
   qualify:
     name: Qualify ${{ matrix.id }} (${{ needs.plan.outputs.label }})
@@ -61,7 +59,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.combinations) }}
     steps:
-      # From here to Report: the customer template v2.0.0 steps, unchanged except
+      # From here to Report: the customer template v2.0.3 steps, unchanged except
       # for the config and the report artifact name each matrix job needs.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -70,7 +68,7 @@ jobs:
 
       - name: Verify
         id: verify
-        uses: Living-Proof-Labs/verify-action@fe40ac39bf38c1ab60ef175bed74a685cbc557b9 # v1.7.1
+        uses: Living-Proof-Labs/verify-action@3e85ad7847d40e9c97f311897eb6c2bf699f8643 # v1.8.0
         with:
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
           config: ${{ matrix.config }}
@@ -87,7 +85,7 @@ jobs:
           run-id: ${{ steps.verify.outputs.run_id }}
 
       - name: Report
-        uses: Living-Proof-Labs/report-action@a0260bd1b2977a5639f75582ba8594446ef95575 # v1.10.0
+        uses: Living-Proof-Labs/report-action@bead6d58d5ce6d34aa459c51e5a7a493dd01b18a # v1.10.1
         with:
           target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
           output: ${{ runner.temp }}/livingproof-report
@@ -155,8 +153,8 @@ jobs:
             echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
             echo "- Action pins and stack: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/.github/workflows/qualify.yml"
             echo "- Runtime image: \`$RUNTIME\`"
-            echo "- Verifier version: \`$PLAN_VERIFIER_VERSION\`"
-            echo "- Packages: \`$PLAN_PACKAGES\`"
+            echo "- Verifier version override: \`${PLAN_VERIFIER_VERSION:-none}\`"
+            echo "- Package overrides: \`${PLAN_PACKAGES:-none}\`"
             echo "- Results artifact: \`${RESULTS_NAME:-none}\`"
             echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } >> "$GITHUB_STEP_SUMMARY"

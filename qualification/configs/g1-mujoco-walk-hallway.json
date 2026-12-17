@@ -14,11 +14,11 @@
   "evaluators": [
     {
       "package": "livingproof-evaluator-run",
-      "version": "3.1.9"
+      "version": "3.1.14"
     },
     {
       "package": "livingproof-evaluator-scenario",
-      "version": "2.2.5"
+      "version": "2.2.7"
     }
   ]
 }
