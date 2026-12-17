@@ -30,6 +30,7 @@ nav:
   - Start here: index.md
   - Guides:
       - Repository overview: overview.md
+      - Qualification matrix: docs/qualification-matrix.md
       - Working agreement: AGENTS.md
   - Reference:
       - Tasks: tasks.md

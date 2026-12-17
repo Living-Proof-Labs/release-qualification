@@ -1,0 +1,15 @@
+{
+  "format": "livingproof-verifier-config/2.0.0",
+  "trial": {
+    "name": "mock-mock",
+    "robot": "mock@4.0.11",
+    "sim": "mock@5.1.11"
+  },
+  "evaluators": [
+    {
+      "package": "livingproof-evaluator",
+      "version": "4.3.17",
+      "id": "mock-evaluator-pass"
+    }
+  ]
+}
