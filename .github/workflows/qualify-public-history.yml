@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/qualify-public-history.yml
       - tools/public_history.py
+      - tools/workflow_history.py
       - docs/public-history-qualification.md
 
 permissions:
@@ -111,6 +112,11 @@ jobs:
             echo "Unapproved run or evidence would be published" >&2
             exit 1
           fi
+      - name: Qualify published-intent workflow History with released tools
+        run: |
+          uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
+            --with livingproof-results-github-actions==4.6.0 --with livingproof-reporter==5.5.1 \
+            python tools/workflow_history.py "$RUNNER_TEMP/workflow-history-fixture"
       - name: Retain the synthetic qualification artifact only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -118,5 +124,6 @@ jobs:
           path: |
             ${{ runner.temp }}/qualified-history.tar
             ${{ runner.temp }}/qualified-history-files.txt
+            ${{ runner.temp }}/workflow-history-fixture/site/index.json
           if-no-files-found: error
           retention-days: 7
