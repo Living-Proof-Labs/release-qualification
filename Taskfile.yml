@@ -48,3 +48,16 @@ tasks:
     desc: Verify the built repository manual
     cmds:
       - .venv-docs/bin/python -m pytest tools/manual/tests -q --junitxml=artifacts/manual/tests.xml
+
+  public-history:qualify:
+    desc: Qualify report History run selection against the released Results tools (synthetic fixtures, no network)
+    cmds:
+      - >-
+        uv run --no-project --python 3.12
+        --with livingproof-results==4.5.0
+        --with livingproof-results-github-actions==4.6.0
+        --with livingproof-reporter==5.7.0
+        python tools/workflow_history.py "{{.ROOT_DIR}}/artifacts/public-history-qualification"
+    preconditions:
+      - sh: test ! -e "{{.ROOT_DIR}}/artifacts/public-history-qualification"
+        msg: Remove artifacts/public-history-qualification first; the check needs a fresh directory.

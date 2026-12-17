@@ -119,6 +119,7 @@ required gate.
 | [`.github/workflows/verify.yml`](.github/workflows/verify.yml) | Required deterministic checks, mock smoke test, manual check, and verification gate |
 | [`.github/workflows/manual.yml`](.github/workflows/manual.yml) | Reusable repository manual preview build and verification workflow |
 | [`.github/workflows/qualify.yml`](.github/workflows/qualify.yml) | On-demand qualification matrix workflow (informational) |
+| [`.github/workflows/qualify-public-history.yml`](.github/workflows/qualify-public-history.yml) | Qualifies report History run selection for the customer template (informational) |
 | [`.github/workflows/release.yml`](.github/workflows/release.yml) | Verify, semantic release and manual publication on `main` |
 | [`.github/workflows/manual-previews.yml`](.github/workflows/manual-previews.yml) | Republishes the manual for pull request previews and after Qualify on `main` |
 | [`.github/workflows/pages.yml`](.github/workflows/pages.yml) | The single GitHub Pages deployer: latest release manual plus open previews |
@@ -133,6 +134,8 @@ required gate.
 | [`tests/test_qualify.py`](tests/test_qualify.py) | Automated tests for the candidate overlay, evidence and last passing set |
 | [`tools/manual/prepare_reports.py`](tools/manual/prepare_reports.py) | Loads Qualify results and assembles the published report history |
 | [`tests/test_prepare_reports.py`](tests/test_prepare_reports.py) | Automated tests for the report history preparation |
+| [`tools/public_history.py`](tools/public_history.py), [`tools/workflow_history.py`](tools/workflow_history.py) | Synthetic fixtures and the History selection qualification, documented in [Qualify public report History](docs/public-history-qualification.md) |
+| [`tests/test_public_history.py`](tests/test_public_history.py) | Automated tests for the History qualification helpers |
 | [`tests/test_manual_build.py`](tests/test_manual_build.py) | Automated tests for the manual's static passthrough |
 | [`tools/manual/build.py`](tools/manual/build.py) | Zensical manual builder, hash-locked requirements, and manual verification tests |
 

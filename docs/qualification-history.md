@@ -45,3 +45,7 @@ of the viewer.
 Results artifacts expire after their retention period, so the history shows the
 runs that are still stored; failed combinations and pull request runs stay in the
 [Qualify workflow runs](https://github.com/Living-Proof-Labs/release-qualification/actions/workflows/qualify.yml).
+
+The selection rules this history relies on (every saved default-branch run is
+listed, pull request runs are not) are qualified against the released tools in
+[Qualify public report History](public-history-qualification.md).
