@@ -11,15 +11,20 @@ jobs:
   manual:
     name: Repository manual preview
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       checks: write
+      # Read the Qualify results artifacts for the report history.
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
+      - uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b # v2.4.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFICATION_HISTORY: required
         with:
           mode: preview
       - name: Publish individual manual checks

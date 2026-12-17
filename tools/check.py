@@ -5,11 +5,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import posixpath
 import re
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import qualify  # noqa: E402
 
 FORBIDDEN_PYTHON_PACKAGING = ("pyproject.toml", "setup.py", "setup.cfg")
 SHA_USE_RE = re.compile(
@@ -29,6 +34,20 @@ TASKFILE_GUIDELINES_RE = re.compile(
 MD_LINK_RE = re.compile(r'\]\(([^)\s]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\)')
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 NON_SKIPPABLE_GATE_JOBS = ("check", "smoke", "manual")
+# Built by tools/manual/prepare_reports.py at manual build time (git-ignored);
+# Markdown may link into it although it is absent from a fresh checkout.
+GENERATED_DOC_DIRS = ("docs/reports",)
+PAGES_DEPLOYER = ".github/workflows/pages.yml"
+# Callers grant the deployer's permissions; a reusable workflow cannot exceed its caller.
+PAGES_CALLERS = (".github/workflows/release.yml", ".github/workflows/manual-previews.yml")
+PAGES_DEPLOY_TOKENS = (
+    "actions/deploy-pages",
+    "actions/upload-pages-artifact",
+    "publish-pr-previews",
+    "mode: release",
+)
+PAGES_PERMISSION_TOKENS = ("pages: write", "id-token: write")
+CLOSED_SKIP = "github.event.action != 'closed'"
 EXPECTED_LOCK_HEADER = (
     "#    uv pip compile tools/manual/requirements.in "
     "--generate-hashes --output-file=tools/manual/requirements.lock"
@@ -101,7 +120,357 @@ def _job_block(workflow_text: str, job_id: str) -> str | None:
     return "\n".join(out)
 
 
-def check_repository(root: Path) -> list[str]:
+MATRIX_PATH = "qualification/matrix.json"
+MATRIX_FORMAT = "release-qualification-matrix/1"
+QUALIFY_WORKFLOW = ".github/workflows/qualify.yml"
+VERIFIER_CONFIG_FORMAT = "livingproof-verifier-config/2.0.0"
+COMBINATION_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+COMBINATION_KEYS = ("id", "robot", "sim", "scenario", "config", "purpose")
+EXCLUSION_KEYS = ("robot", "sim", "scenario", "reason")
+
+
+def _reference_id(reference: object) -> str | None:
+    """Return the id part of an id@version reference, or None when it is not one."""
+    if not isinstance(reference, str) or reference.count("@") != 1:
+        return None
+    name, version = reference.split("@")
+    return name if name and version else None
+
+
+QUALIFY_ALLOWED_TRIGGERS = ("workflow_dispatch", "pull_request")
+QUALIFY_REQUIRED_PATHS = (".github/workflows/qualify.yml", "qualification/")
+_ON_LINE_RE = re.compile(r"^(?:on|\"on\"|'on'):\s*(.*)$")
+_KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_-]+):\s*(.*)$")
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _flow_items(value: str) -> list[str]:
+    inner = value.strip()[1:-1]
+    return [item.strip().strip("'\"") for item in inner.split(",") if item.strip()]
+
+
+def workflow_triggers(text: str) -> tuple[dict[str, list[str] | None], str | None]:
+    """Parse a workflow's top-level on: block into {event: paths filter or None}.
+
+    Reads the scalar, flow list and block mapping forms. The workflow files here
+    are plain YAML, and check.py stays standard library only so it runs anywhere.
+    """
+    lines = [_strip_yaml_comment(line).rstrip() for line in text.splitlines()]
+    start = next((i for i, line in enumerate(lines) if _ON_LINE_RE.match(line)), None)
+    if start is None:
+        return {}, "has no top-level on: block"
+    inline = _ON_LINE_RE.match(lines[start])[1].strip()  # type: ignore[index]
+    if inline.startswith("{"):
+        return {}, "writes on: as a flow mapping; use a block mapping so the triggers can be checked"
+    if inline.startswith("["):
+        return {name: None for name in _flow_items(inline)}, None
+    if inline:
+        return {inline.strip("'\""): None}, None
+    block: list[str] = []
+    for line in lines[start + 1 :]:
+        if line and _indent(line) == 0:
+            break
+        if line:
+            block.append(line)
+    if not block:
+        return {}, "has an empty on: block"
+    base = _indent(block[0])
+    triggers: dict[str, list[str] | None] = {}
+    index = 0
+    while index < len(block):
+        line = block[index]
+        match = _KEY_LINE_RE.match(line.strip()) if _indent(line) == base else None
+        index += 1
+        if not match:
+            continue
+        event, rest = match[1], match[2].strip()
+        children: list[str] = []
+        while index < len(block) and _indent(block[index]) > base:
+            children.append(block[index])
+            index += 1
+        paths: list[str] | None = None
+        if rest.startswith("["):
+            triggers[event] = None
+            continue
+        for child_index, child in enumerate(children):
+            key = _KEY_LINE_RE.match(child.strip())
+            if not key or key[1] != "paths":
+                continue
+            if key[2].strip().startswith("["):
+                paths = _flow_items(key[2])
+                break
+            paths = []
+            for item in children[child_index + 1 :]:
+                if item.strip().startswith("- "):
+                    paths.append(item.strip()[2:].strip().strip("'\""))
+                elif _indent(item) <= _indent(child):
+                    break
+            break
+        triggers[event] = paths
+    return triggers, None
+
+
+def check_qualify_triggers(text: str) -> list[str]:
+    """Qualify runs only on demand and on pull requests that change its stack."""
+    name = QUALIFY_WORKFLOW
+    triggers, problem = workflow_triggers(text)
+    if problem:
+        return [f"{name} {problem}."]
+    errors: list[str] = []
+    for event in triggers:
+        if event not in QUALIFY_ALLOWED_TRIGGERS:
+            errors.append(
+                f"{name} must not trigger on {event}; qualification runs on demand (workflow_dispatch) "
+                "and on batch-update pull requests (pull_request) only."
+            )
+    if "workflow_dispatch" not in triggers:
+        errors.append(f"{name} must run on demand (workflow_dispatch).")
+    if "pull_request" not in triggers:
+        errors.append(f"{name} must run on pull_request, with a paths filter for the workflow and qualification/.")
+    else:
+        paths = triggers["pull_request"]
+        if not paths:
+            errors.append(
+                f"{name} pull_request must have a paths filter so ordinary changes don't run qualification; "
+                f"list {list(QUALIFY_REQUIRED_PATHS)}."
+            )
+        else:
+            for required in QUALIFY_REQUIRED_PATHS:
+                if not any(path == required.rstrip("/") or path.startswith(required) for path in paths):
+                    errors.append(f"{name} pull_request paths must cover {required!r}; found {paths}.")
+    return errors
+
+
+def check_matrix(root: Path) -> list[str]:
+    """Check the qualification matrix and the verifier config each combination names."""
+    errors: list[str] = []
+    matrix_path = root / MATRIX_PATH
+    if not matrix_path.is_file():
+        return [f"Missing {MATRIX_PATH}: the explicit robot x simulator x scenario matrix."]
+    try:
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"{MATRIX_PATH} is not valid JSON: {exc}"]
+    if not isinstance(matrix, dict) or matrix.get("format") != MATRIX_FORMAT:
+        return [f"{MATRIX_PATH} must be an object with format {MATRIX_FORMAT!r}."]
+
+    combinations = matrix.get("combinations")
+    if not isinstance(combinations, list) or not combinations:
+        return [f"{MATRIX_PATH} must list at least one combination under 'combinations'."]
+    seen_ids: set[str] = set()
+    triples: set[tuple[str, str, str]] = set()
+    has_mock = False
+    has_real = False
+    for index, combo in enumerate(combinations):
+        where = f"{MATRIX_PATH} combinations[{index}]"
+        if not isinstance(combo, dict):
+            errors.append(f"{where} must be an object.")
+            continue
+        missing = [key for key in COMBINATION_KEYS if not isinstance(combo.get(key), str) or not combo[key].strip()]
+        if missing:
+            errors.append(f"{where} is missing non-empty string field(s) {missing}.")
+            continue
+        extra = sorted(set(combo) - set(COMBINATION_KEYS))
+        if extra:
+            errors.append(f"{where} has unknown field(s) {extra}; allowed: {list(COMBINATION_KEYS)}.")
+        combo_id = combo["id"]
+        if not COMBINATION_ID_RE.match(combo_id):
+            errors.append(f"{where} id {combo_id!r} must be lowercase words joined by '-', for example 'g1-mujoco-walk-hallway'.")
+        if combo_id in seen_ids:
+            errors.append(f"{where} repeats combination id {combo_id!r}.")
+        seen_ids.add(combo_id)
+        triples.add((combo["robot"], combo["sim"], combo["scenario"]))
+        if combo["robot"] == "mock" and combo["sim"] == "mock":
+            has_mock = True
+        else:
+            has_real = True
+
+        config_path = root / combo["config"]
+        if not combo["config"].startswith("qualification/configs/") or not config_path.is_file():
+            errors.append(f"{where} config {combo['config']!r} must be an existing file under qualification/configs/.")
+            continue
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{combo['config']} is not valid JSON: {exc}")
+            continue
+        trial = config.get("trial") if isinstance(config, dict) else None
+        if not isinstance(trial, dict) or config.get("format") != VERIFIER_CONFIG_FORMAT:
+            errors.append(f"{combo['config']} must use format {VERIFIER_CONFIG_FORMAT!r} with a 'trial' object.")
+            continue
+        if trial.get("name") != combo_id:
+            errors.append(f"{combo['config']} trial.name must equal the combination id {combo_id!r}.")
+        for field, expected in (("robot", combo["robot"]), ("sim", combo["sim"])):
+            actual = _reference_id(trial.get(field))
+            if actual != expected:
+                errors.append(
+                    f"{combo['config']} trial.{field} must be '{expected}@<version>' to match {where}; found {trial.get(field)!r}."
+                )
+        scenario = trial.get("scenario")
+        if combo["scenario"] == "none":
+            if scenario is not None:
+                errors.append(f"{combo['config']} names scenario {scenario!r}, but {where} says 'none'.")
+        elif _reference_id(scenario) != combo["scenario"]:
+            errors.append(
+                f"{combo['config']} trial.scenario must be '{combo['scenario']}@<version>' to match {where}; found {scenario!r}."
+            )
+        evaluators = config.get("evaluators")
+        if not isinstance(evaluators, list) or not evaluators or not all(
+            isinstance(ev, dict) and ev.get("package") and ev.get("version") for ev in evaluators
+        ):
+            errors.append(f"{combo['config']} must name each evaluator by package and exact version.")
+
+    if not has_mock:
+        errors.append(f"{MATRIX_PATH} must keep one inexpensive mock combination (robot 'mock', sim 'mock').")
+    if not has_real:
+        errors.append(f"{MATRIX_PATH} must include at least one real robot and simulator combination.")
+
+    exclusions = matrix.get("exclusions")
+    if not isinstance(exclusions, list) or not exclusions:
+        errors.append(f"{MATRIX_PATH} must state its exclusions under 'exclusions' instead of implying the full product.")
+    else:
+        for index, exclusion in enumerate(exclusions):
+            where = f"{MATRIX_PATH} exclusions[{index}]"
+            if not isinstance(exclusion, dict) or any(
+                not isinstance(exclusion.get(key), str) or not exclusion[key].strip() for key in EXCLUSION_KEYS
+            ):
+                errors.append(f"{where} must set non-empty {list(EXCLUSION_KEYS)} ('*' matches any).")
+                continue
+            if (exclusion["robot"], exclusion["sim"], exclusion["scenario"]) in triples:
+                errors.append(f"{where} excludes a combination the matrix runs; remove one of them.")
+
+    workflow = root / QUALIFY_WORKFLOW
+    if not workflow.is_file():
+        errors.append(f"Missing {QUALIFY_WORKFLOW}, which runs the matrix on demand.")
+    else:
+        text = workflow.read_text(encoding="utf-8")
+        errors.extend(check_qualify_triggers(text))
+        for command in ("tools/qualify.py plan", "tools/qualify.py evidence", "tools/qualify.py record"):
+            if command not in text:
+                errors.append(f"{QUALIFY_WORKFLOW} must call {command!r}; the decisions live in tested code.")
+        if "fail-fast: false" not in text:
+            errors.append(f"{QUALIFY_WORKFLOW} must set fail-fast: false so every combination records a result.")
+
+    verify_wf = root / ".github/workflows/verify.yml"
+    if verify_wf.is_file() and "qualify.yml" in verify_wf.read_text(encoding="utf-8"):
+        errors.append(".github/workflows/verify.yml must not call qualify.yml; the matrix stays outside the required gate.")
+    return errors
+
+
+MAIN_BRANCH_EVENTS = ("push", "merge_group")
+
+
+def check_candidate(root: Path, event_name: str | None) -> list[str]:
+    """Check the optional candidate overlay; it never lands on main."""
+    path = root / qualify.CANDIDATE_PATH
+    if not path.exists():
+        return []
+    try:
+        candidate = qualify.load_json(path, "candidate overlay")
+    except qualify.QualifyError as exc:
+        return [str(exc)]
+    errors = qualify.validate_candidate(candidate)
+    if event_name in MAIN_BRANCH_EVENTS:
+        errors.append(
+            f"{qualify.CANDIDATE_PATH} is present on a {event_name} run. A candidate overlay is for "
+            "qualification in a pull request only; remove the file before merging so main stays the baseline."
+        )
+    return errors
+
+
+def check_last_passing(root: Path) -> list[str]:
+    """Check the recorded last passing set, when one has been recorded."""
+    path = root / qualify.LAST_PASSING_PATH
+    if not path.exists():
+        return []
+    try:
+        record = qualify.load_json(path, "last passing set")
+    except qualify.QualifyError as exc:
+        return [str(exc)]
+    return qualify.validate_record(record)
+
+
+def check_pages_workflows(root: Path) -> list[str]:
+    """The published site: one deployer on main, PR previews additive, closed PRs dropped."""
+    errors: list[str] = []
+    wf_dir = root / ".github/workflows"
+
+    def read(rel: str) -> str | None:
+        path = root / rel
+        if not path.is_file():
+            errors.append(f"Missing {rel}.")
+            return None
+        return path.read_text(encoding="utf-8")
+
+    deployer = read(PAGES_DEPLOYER)
+    if deployer is not None:
+        triggers, err = workflow_triggers(deployer)
+        if err or set(triggers) != {"workflow_call"}:
+            errors.append(f"{PAGES_DEPLOYER} must be reusable only (on: workflow_call).")
+        for pattern, message in (
+            (r"^\s{4}if:\s*github\.ref\s*==\s*'refs/heads/main'\s*$", "must only run on refs/heads/main"),
+            (r"^\s{6}group:\s*repository-manual-pages\s*$", "must use the repository-manual-pages concurrency group"),
+            (r"^\s{6}cancel-in-progress:\s*false\s*$", "must not cancel a deployment in progress"),
+            (r"^\s{6}name:\s*github-pages\s*$", "must deploy through the github-pages environment"),
+            (r"resolve-latest-release@", "must build main from the latest published release"),
+            (r"^\s{10}ref:\s*refs/tags/\$\{\{\s*steps\.release\.outputs\.tag\s*\}\}\s*$", "must check out the release tag"),
+            (r"^\s{10}mode:\s*release\s*$", "must build the manual in release mode"),
+            (r"^\s{10}preview-workflow:\s*verify\.yml\s*$", "must take previews from verify.yml"),
+            (r"^\s{10}QUALIFICATION_HISTORY:\s*required\s*$", "must require the live report history"),
+        ):
+            if not re.search(pattern, deployer, re.M):
+                errors.append(f"{PAGES_DEPLOYER} {message}.")
+
+    release = read(".github/workflows/release.yml")
+    if release is not None:
+        triggers, err = workflow_triggers(release)
+        if err or set(triggers) - {"push", "workflow_dispatch"} or "push" not in triggers:
+            errors.append(".github/workflows/release.yml must run only on push (and workflow_dispatch).")
+        if not re.search(r"^\s{2}push:\s*\n\s{4}branches:\s*\[main\]\s*$", release, re.M):
+            errors.append(".github/workflows/release.yml must run on push to main only.")
+        if "uses: ./.github/workflows/verify.yml" not in release:
+            errors.append(".github/workflows/release.yml must run Verify before releasing.")
+        if "uses: ./.github/workflows/pages.yml" not in release:
+            errors.append(".github/workflows/release.yml must publish through pages.yml.")
+
+    previews = read(".github/workflows/manual-previews.yml")
+    if previews is not None:
+        triggers, err = workflow_triggers(previews)
+        if err or set(triggers) != {"workflow_run", "workflow_dispatch"}:
+            errors.append(
+                ".github/workflows/manual-previews.yml must run only on workflow_run and workflow_dispatch."
+            )
+        for needle, message in (
+            ("uses: ./.github/workflows/pages.yml", "must publish through pages.yml"),
+            ("github.event.workflow_run.head_repository.full_name == github.repository", "must skip fork runs"),
+            ("github.event.workflow_run.head_branch == 'main'", "must refresh history only for Qualify on main"),
+        ):
+            if needle not in previews:
+                errors.append(f".github/workflows/manual-previews.yml {message}.")
+
+    verify = (wf_dir / "verify.yml").read_text(encoding="utf-8") if (wf_dir / "verify.yml").is_file() else None
+    if verify is not None:
+        triggers, err = workflow_triggers(verify)
+        pr_types = re.search(r"^\s{2}pull_request:\s*\n\s{4}types:\s*\[([^\]]*)\]", verify, re.M)
+        if not pr_types or "closed" not in [t.strip() for t in pr_types.group(1).split(",")]:
+            errors.append(
+                ".github/workflows/verify.yml must run on pull_request closed so a closed PR's preview drops."
+            )
+        if "workflow_call" not in triggers:
+            errors.append(".github/workflows/verify.yml must be callable (workflow_call) by release.yml.")
+        if "push" in triggers:
+            errors.append(".github/workflows/verify.yml must not run on push; release.yml calls it on main.")
+        for job in _top_level_jobs(verify):
+            block = _job_block(verify, job) or ""
+            if not re.search(r"^\s{4}if:.*" + re.escape(CLOSED_SKIP), block, re.M):
+                errors.append(f".github/workflows/verify.yml job {job!r} must skip when a pull request closes.")
+    return errors
+
+
+def check_repository(root: Path, github_event: str | None = None) -> list[str]:
     """Return a list of deterministic check errors (empty list means pass)."""
     errors: list[str] = []
 
@@ -274,6 +643,8 @@ def check_repository(root: Path) -> list[str]:
                     continue
                 resolved = posixpath.normpath(posixpath.join(rel_dir, parsed.path))
                 target_path = root / resolved
+                if any(resolved == d or resolved.startswith(d + "/") for d in GENERATED_DOC_DIRS):
+                    continue
                 if not target_path.exists():
                     errors.append(
                         f"Broken local link in {md_path.relative_to(root)}:{lineno} -> {target}"
@@ -325,17 +696,22 @@ def check_repository(root: Path) -> list[str]:
                     errors.append(
                         f"{rel}:{lineno} container image {img!r} must pin a @sha256 digest (not :latest)."
                     )
-        for forbidden_token, reason in (
-            ("pull_request_target", "pull_request_target is forbidden"),
-            ("pages: write", "GitHub Pages write permission is forbidden while private"),
-            ("id-token: write", "OIDC id-token write is forbidden while private"),
-            ("actions/deploy-pages", "deploy-pages is forbidden while private"),
-            ("actions/upload-pages-artifact", "upload-pages-artifact is forbidden while private"),
-            ("publish-pr-previews", "Pages preview deployment is forbidden while private"),
-            ("mode: release", "manual release mode is forbidden while private"),
-        ):
-            if forbidden_token in text:
-                errors.append(f"{rel} contains {forbidden_token!r}: {reason}.")
+        if "pull_request_target" in text:
+            errors.append(f"{rel} contains 'pull_request_target': pull_request_target is forbidden.")
+        code = "\n".join(_strip_yaml_comment(line) for line in text.splitlines())
+        if rel != PAGES_DEPLOYER:
+            for token in PAGES_DEPLOY_TOKENS:
+                if token in code:
+                    errors.append(
+                        f"{rel} contains {token!r}: only {PAGES_DEPLOYER} may build or deploy the published site."
+                    )
+            if rel not in PAGES_CALLERS:
+                for token in PAGES_PERMISSION_TOKENS:
+                    if token in code:
+                        errors.append(
+                            f"{rel} contains {token!r}: only {PAGES_DEPLOYER} and its callers "
+                            f"{list(PAGES_CALLERS)} may hold Pages deployment permissions."
+                        )
 
     verify_wf = workflows_dir / "verify.yml"
     if not verify_wf.is_file():
@@ -355,8 +731,13 @@ def check_repository(root: Path) -> list[str]:
                 errors.append(
                     ".github/workflows/verify.yml verification-gate must be named 'Repository verification gate'."
                 )
-            if not re.search(r"^\s{4}if:\s*always\(\)\s*$", gate, re.M):
-                errors.append(".github/workflows/verify.yml verification-gate must use if: always().")
+            if not re.search(
+                r"^\s{4}if:\s*always\(\)\s*&&\s*github\.event\.action\s*!=\s*'closed'\s*$", gate, re.M
+            ):
+                errors.append(
+                    ".github/workflows/verify.yml verification-gate must use "
+                    f"if: always() && {CLOSED_SKIP}."
+                )
             needs_match = re.search(r"^\s{4}needs:\s*\[([^\]]+)\]", gate, re.M)
             other_jobs = sorted(j for j in jobs if j != "verification-gate")
             if not needs_match:
@@ -426,6 +807,10 @@ def check_repository(root: Path) -> list[str]:
         if "build-manual@" not in mtext or not re.search(r"^\s{10}mode:\s*preview\s*$", mtext, re.M):
             errors.append(".github/workflows/manual.yml must invoke build-manual in mode: preview.")
 
+    errors.extend(check_pages_workflows(root))
+    errors.extend(check_matrix(root))
+    errors.extend(check_candidate(root, github_event))
+    errors.extend(check_last_passing(root))
     return errors
 
 
@@ -441,7 +826,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
-    errors = check_repository(root)
+    errors = check_repository(root, os.environ.get("GITHUB_EVENT_NAME"))
     if errors:
         print(f"Deterministic checks failed for {root} ({len(errors)} issue(s)):", file=sys.stderr)
         for err in errors:

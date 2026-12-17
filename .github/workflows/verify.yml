@@ -2,12 +2,14 @@
 name: Verify
 
 on:
+  # closed: every job skips, and the completed run lets manual-previews.yml
+  # republish the site without that pull request's preview.
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, closed]
   merge_group:
     types: [checks_requested]
-  push:
-    branches: [main]
+  # Pushes to main run Verify through release.yml before any release.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -19,6 +21,7 @@ env:
 jobs:
   check:
     name: Deterministic checks
+    if: github.event.action != 'closed'
     # This workflow-only repository publishes no tooling image; CI uses Ubuntu 24.04
     # with pinned Python 3.12 (setup-uv) and pinned Task 3.54.0, while smoke runs in RUNTIME.
     runs-on: ubuntu-24.04
@@ -116,6 +119,7 @@ jobs:
 
   smoke:
     name: Mock Verify -> Results -> Report smoke
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -220,20 +224,22 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   manual:
+    if: github.event.action != 'closed'
     permissions:
       contents: read
       checks: write
+      actions: read
     uses: ./.github/workflows/manual.yml
 
   release-candidate:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.action != 'closed'
     permissions:
       contents: read
     uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
 
   verification-gate:
     name: Repository verification gate
-    if: always()
+    if: always() && github.event.action != 'closed'
     needs: [check, smoke, manual, release-candidate]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
