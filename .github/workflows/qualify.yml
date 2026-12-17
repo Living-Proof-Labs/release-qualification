@@ -2,8 +2,8 @@
 name: Qualify
 
 # Runs the checked-in matrix (qualification/matrix.json) on demand, and on pull
-# requests that change the stack or the matrix, which are intentional batch
-# updates. Informational: it is not part of the Repository verification gate,
+# requests that change the stack, the matrix or the candidate overlay, which are
+# intentional batch updates. tools/qualify.py makes every decision. Informational: it is not part of the Repository verification gate,
 # and a red run never blocks unrelated work. Jobs run on Ubuntu 24.04 because
 # verify-action and report-action start the pinned RUNTIME image themselves.
 on:
@@ -34,17 +34,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      combinations: ${{ steps.matrix.outputs.combinations }}
+      combinations: ${{ steps.plan.outputs.combinations }}
+      label: ${{ steps.plan.outputs.label }}
+      candidate: ${{ steps.plan.outputs.candidate }}
+      candidate-wheel: ${{ steps.plan.outputs.candidate-wheel }}
+      verifier-version: ${{ steps.plan.outputs.verifier-version }}
+      packages: ${{ steps.plan.outputs.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Export the combinations
-        id: matrix
-        run: echo "combinations=$(jq -c .combinations qualification/matrix.json)" >> "$GITHUB_OUTPUT"
+      - name: Plan the matrix, the stack and any candidate overlay
+        id: plan
+        run: python3 tools/qualify.py plan --event "$GITHUB_EVENT_NAME" --verifier-version "$VERIFIER_VERSION" --packages "$PACKAGES" >> "$GITHUB_OUTPUT"
 
   qualify:
-    name: Qualify ${{ matrix.id }}
+    name: Qualify ${{ matrix.id }} (${{ needs.plan.outputs.label }})
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -71,8 +76,8 @@ jobs:
           config: ${{ matrix.config }}
           output: ${{ runner.temp }}/livingproof-results
           image: ${{ env.RUNTIME }}
-          verifier-version: ${{ env.VERIFIER_VERSION }}
-          packages: ${{ env.PACKAGES }}
+          verifier-version: ${{ needs.plan.outputs.verifier-version }}
+          packages: ${{ needs.plan.outputs.packages }}
 
       - name: Save results
         id: results
@@ -88,7 +93,7 @@ jobs:
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
           # report-action: give each matrix job in the same run a different name.
-          artifact-name: qualification-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: qualification-${{ needs.plan.outputs.label }}-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # verify-action sets no outputs when the verifier exits non-zero, so keep
       # whatever the verifier wrote for a failed combination.
@@ -96,9 +101,30 @@ jobs:
         if: ${{ !cancelled() && steps.verify.outputs.run_id == '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: qualification-failed-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: qualification-${{ needs.plan.outputs.label }}-failed-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/livingproof-results
           if-no-files-found: warn
+
+      - name: Write evidence
+        if: ${{ !cancelled() && steps.verify.outputs.run_id != '' }}
+        env:
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+          COMBINATION_JSON: ${{ toJSON(matrix) }}
+          LABEL: ${{ needs.plan.outputs.label }}
+          CANDIDATE: ${{ needs.plan.outputs.candidate }}
+          CANDIDATE_WHEEL: ${{ needs.plan.outputs.candidate-wheel }}
+          PLAN_VERIFIER_VERSION: ${{ needs.plan.outputs.verifier-version }}
+          PLAN_PACKAGES: ${{ needs.plan.outputs.packages }}
+          OUT: ${{ runner.temp }}/evidence/${{ matrix.id }}.json
+        run: python3 tools/qualify.py evidence --run-json "$RUN_JSON" --combination "$COMBINATION_JSON" --label "$LABEL" --candidate "$CANDIDATE" --candidate-wheel "$CANDIDATE_WHEEL" --verifier-version "$PLAN_VERIFIER_VERSION" --packages "$PLAN_PACKAGES" --out "$OUT"
+
+      - name: Keep evidence
+        if: ${{ !cancelled() && steps.verify.outputs.run_id != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualification-${{ needs.plan.outputs.label }}-evidence-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence/${{ matrix.id }}.json
+          if-no-files-found: error
 
       - name: Record provenance
         if: ${{ !cancelled() }}
@@ -112,10 +138,16 @@ jobs:
           VERDICT: ${{ steps.verify.outputs.verdict }}
           RUN_ID: ${{ steps.verify.outputs.run_id }}
           RESULTS_NAME: ${{ steps.results.outputs.artifact-name }}
+          LABEL: ${{ needs.plan.outputs.label }}
+          CANDIDATE: ${{ needs.plan.outputs.candidate }}
+          CANDIDATE_WHEEL: ${{ needs.plan.outputs.candidate-wheel }}
+          PLAN_VERIFIER_VERSION: ${{ needs.plan.outputs.verifier-version }}
+          PLAN_PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
           {
-            echo "### Qualify $COMBINATION"
+            echo "### Qualify $COMBINATION ($LABEL)"
             echo ""
+            echo "- Candidate overlay: \`${CANDIDATE:-none, baseline run}\` \`${CANDIDATE_WHEEL:-}\`"
             echo "- Robot, simulator, scenario: \`$ROBOT\`, \`$SIM\`, \`$SCENARIO\`"
             echo "- Verdict: \`${VERDICT:-no run recorded}\`"
             echo "- Run ID: \`${RUN_ID:-none}\`"
@@ -123,8 +155,8 @@ jobs:
             echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
             echo "- Action pins and stack: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/.github/workflows/qualify.yml"
             echo "- Runtime image: \`$RUNTIME\`"
-            echo "- Verifier version: \`$VERIFIER_VERSION\`"
-            echo "- Packages: \`$PACKAGES\`"
+            echo "- Verifier version: \`$PLAN_VERIFIER_VERSION\`"
+            echo "- Packages: \`$PLAN_PACKAGES\`"
             echo "- Results artifact: \`${RESULTS_NAME:-none}\`"
             echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -133,3 +165,45 @@ jobs:
         env:
           VERDICT: ${{ steps.verify.outputs.verdict }}
         run: test "$VERDICT" = PASS
+
+  record:
+    name: Propose the last passing set
+    # Only after every combination passed on the baseline; a red or candidate run
+    # records nothing and blocks nothing. A person commits the proposal by pull request.
+    needs: [plan, qualify]
+    if: ${{ needs.plan.outputs.label == 'baseline' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: qualification-baseline-evidence-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
+          merge-multiple: true
+      - name: Assemble the last passing set
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 tools/qualify.py record --evidence-dir "$RUNNER_TEMP/evidence" --runtime "$RUNTIME" --commit "$COMMIT" --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --out "$RUNNER_TEMP/last-passing.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualification-last-passing-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/last-passing.json
+          if-no-files-found: error
+      - name: Show the proposal
+        run: |
+          {
+            echo "### Last passing set (proposal)"
+            echo ""
+            echo "To record it, copy this into qualification/last-passing.json in a pull request."
+            echo ""
+            echo '```json'
+            cat "$RUNNER_TEMP/last-passing.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

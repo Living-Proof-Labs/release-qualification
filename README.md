@@ -85,7 +85,9 @@ checked-in [qualification matrix](docs/qualification-matrix.md) on demand
 (`workflow_dispatch`) and on pull requests that change the workflow or
 `qualification/`. It runs Verify → Results → Report once per combination,
 keeps each report as a workflow artifact, and records provenance in the job
-summary. It is informational and stays outside the required gate.
+summary. A pull request can overlay one candidate library, and a green baseline
+run proposes the last passing set. It is informational and stays outside the
+required gate.
 
 ## Repository layout
 
@@ -100,10 +102,12 @@ summary. It is informational and stays outside the required gate.
 | [`qualification/matrix.json`](qualification/matrix.json) | Explicit robot × simulator × scenario combinations and stated exclusions |
 | [`qualification/configs/`](qualification/configs/mock-mock.json) | One verifier config per combination |
 | [`fixtures/smoke-mock-config.json`](fixtures/smoke-mock-config.json) | Mock verifier configuration for the `Verify → Results → Report` smoke check |
+| [`tools/qualify.py`](tools/qualify.py) | Plans Qualify runs, overlays one candidate library, writes evidence and assembles the last passing set |
 | [`tools/check.py`](tools/check.py) | Fast deterministic repository, pin, privacy, and workflow checks |
 | [`tools/run_tests.py`](tools/run_tests.py) | Python standard-library `unittest` runner with JUnit XML output |
 | [`tests/test_repository_scaffold.py`](tests/test_repository_scaffold.py) | Automated tests for repository checks, pins, and verification-gate contracts |
 | [`tests/test_qualification_matrix.py`](tests/test_qualification_matrix.py) | Automated tests for the qualification matrix check |
+| [`tests/test_qualify.py`](tests/test_qualify.py) | Automated tests for the candidate overlay, evidence and last passing set |
 | [`tools/manual/build.py`](tools/manual/build.py) | Zensical manual builder, hash-locked requirements, and manual verification tests |
 
 Original content in this repository is licensed under the
