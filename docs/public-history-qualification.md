@@ -2,19 +2,26 @@
 
 # Qualify public report History
 
-Public assembly must read an approved list of exact Results artifact IDs, run UUIDs and manifest hashes. Saving a run (even on main) is not permission to publish it. Approve at most one snapshot per run. Keep the approval list in the trusted release process; never derive it from a branch, prefix, workflow listing or untrusted PR.
+Report History loads recent saved Results from the default branch of the
+verification workflow. A push or dispatch that saves Results is eligible
+whether or not it publishes Pages. The publish input controls deployment,
+not membership. Pull-request runs stay out by default.
 
-The PR-only qualification workflow saves four mock fixtures under the normal Results prefix, modeling two approved publications, a PR-only run, and a main dispatch with publishing off. It uses the released Results loader in exact-ID mode, combines only the approved snapshots with Results, and checks Reporter's index and the candidate tar. An unapproved run's evidence must not be packaged at all. The first proof models the event cases in one run; it does not run or deploy the real customer workflow.
+The workflow-history fixture exercises the released Results GitHub Actions
+4.4.0 loader with the same workflow filename and Results prefix that Report
+Action infers for the template, `verify-and-report.yml` and
+`livingproof-results-`. All fixtures use the standard artifact names.
+Two main mock runs (A and D) model publish opt-in, C models a main save
+without publication, and B models a pull request targeting main. History
+contains exactly A, C and D, and their original evidence and manifests
+match byte for byte. An explicit limit of 20 demonstrates multiple history
+entries; a control using the default limit of one shows only one. A separate
+control shows the pull request becomes eligible only with PR opt-in.
 
-This PR does not deploy anything or change the customer template. Before template adoption, exercise the real producer events in qualification (including a non-publishing main dispatch), verify the approved selection is supplied by the release workflow, and have the release owner review the published candidate.
+The other fixture checks a separate Results primitive: when a caller loads
+an explicit list of artifact IDs, it receives only the selected snapshots
+and rejects a mismatched manifest hash. That proof does not define History
+membership or require a publication-only artifact prefix.
 
-The simplified workflow-history fixture exercises the released Results GitHub
-Actions 4.6.0 loader with `workflow: verify-and-report.yml`,
-`prefix: livingproof-results-pages-`, and `limit: 20`, keeping the default
-exclusion of pull requests. Synthetic GitHub responses describe two main
-publishing runs, a main save with the regular Results prefix, and a pull
-request that even has the publishing prefix. The test demonstrates that the
-broad prefix admits the save-only run, and PR opt-in admits the PR run. The
-combined filters retain only the two opted-in runs, with exact manifests and
-evidence in the assembled report. This is recent Actions History only: it
-does not test retention after expiration, add a store, or publish Pages.
+This workflow models the events with synthetic fixtures. It does not run or
+deploy the real customer workflow, change the template, or add any store.

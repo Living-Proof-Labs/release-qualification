@@ -13,7 +13,6 @@ from public_history import call, fixture
 OWNER = "Living-Proof-Labs"
 REPO = "release-qualification"
 WORKFLOW = "verify-and-report.yml"
-PUBLISH_PREFIX = "livingproof-results-pages-"
 SAVE_PREFIX = "livingproof-results-"
 LIMIT = 20
 TOKEN = "synthetic-fixture-token"
@@ -48,14 +47,14 @@ def qualify(root):
     fixtures = root / "fixtures"
     root.mkdir(parents=True)
     fixture(fixtures, root / "fixture-identities.txt")
-    # A and D model publish=true on main. B even has the publication prefix,
-    # but its event makes it ineligible. C models publish=false on main.
+    # A and D trigger publication; C only saves on main. These all use the
+    # same standard Results name. B models a pull request targeting main.
     entries = [
-        # artifact ID, GitHub run ID, fixture, event, name prefix
-        (4, 104, "published-d", "workflow_dispatch", PUBLISH_PREFIX),
-        (3, 103, "main-no-publish", "workflow_dispatch", SAVE_PREFIX),
-        (2, 102, "pr-only", "pull_request", PUBLISH_PREFIX),
-        (1, 101, "published-a", "workflow_dispatch", PUBLISH_PREFIX),
+        # artifact ID, GitHub run ID, fixture, event
+        (4, 104, "published-d", "workflow_dispatch"),
+        (3, 103, "main-no-publish", "workflow_dispatch"),
+        (2, 102, "pr-only", "pull_request"),
+        (1, 101, "published-a", "workflow_dispatch"),
     ]
     snapshots = {}
     archives = {}
@@ -68,17 +67,17 @@ def qualify(root):
             "workflow_runs": [
                 {"id": run, "event": event, "head_branch": "main",
                  "head_repository": {"full_name": f"{OWNER}/{REPO}"}}
-                for _, run, _, event, _ in entries
+                for _, run, _, event in entries
             ],
         },
     }
-    for artifact, run, label, _, prefix in entries:
+    for artifact, run, label, _ in entries:
         store = fixtures / label
         (snapshot,) = (store / "runs").iterdir()
         snapshots[artifact] = snapshot
         archives[artifact] = zip_store(store)
         metadata[f"{REPO_PATH}/actions/runs/{run}/artifacts?per_page=100"] = {
-            "artifacts": [{"id": artifact, "name": f"{prefix}{snapshot.name}-r1"}],
+            "artifacts": [{"id": artifact, "name": f"{SAVE_PREFIX}{snapshot.name}-r1"}],
         }
 
     def fetch_json(url, token):
@@ -86,7 +85,7 @@ def qualify(root):
         # No real GitHub calls or credentials: unknown fixture paths fail.
         return metadata[url]
 
-    def load(output, prefix, *, include_pr=False):
+    def load(output, *, include_pr=False, limit=LIMIT):
         downloads = []
 
         def fetch_zip(owner, repo, artifact, token):
@@ -95,35 +94,36 @@ def qualify(root):
             return archives[int(artifact)]
 
         load_workflow_artifact(
-            OWNER, REPO, WORKFLOW, output, TOKEN, name_prefix=prefix, limit=LIMIT,
+            OWNER, REPO, WORKFLOW, output, TOKEN, name_prefix=SAVE_PREFIX, limit=limit,
             include_pull_requests=include_pr, json_fetcher=fetch_json, zip_fetcher=fetch_zip,
         )
         return set(downloads)
 
-    # Counterexamples make the failure modes visible independently: branch-only
-    # admits C; publication prefix without the event filter admits B.
-    broad = root / "broad-prefix"
-    assert load(broad, SAVE_PREFIX) == {1, 3, 4}
-    require_membership(broad, {snapshots[i].name for i in (1, 3, 4)})
+    # Show why a multi-run report opts into a higher limit, and demonstrate
+    # that PR opt-in is the behavior we deliberately do not use.
+    single = root / "single"
+    load(single, limit=1)
+    single_index = json.loads((single / "index.json").read_text())
+    assert single_index["count"] == 1 and single_index["more_available"], single_index
     pr_allowed = root / "pr-opt-in"
-    assert load(pr_allowed, PUBLISH_PREFIX, include_pr=True) == {1, 2, 4}
-    require_membership(pr_allowed, {snapshots[i].name for i in (1, 2, 4)})
+    assert load(pr_allowed, include_pr=True) == {1, 2, 3, 4}
+    require_membership(pr_allowed, {snapshot.name for snapshot in snapshots.values()})
 
     results = root / "selected"
-    assert load(results, PUBLISH_PREFIX) == {1, 4}
+    assert load(results) == {1, 3, 4}
     call("livingproof-results", "verify", str(results))
     site = root / "site"
     call("livingproof-reporter", "assemble", "--results-dir", str(results), "--output", str(site))
-    selected = {snapshots[i].name for i in (1, 4)}
+    selected = {snapshots[i].name for i in (1, 3, 4)}
     require_membership(site, selected)
     assert (site / "index.html").is_file()
     assert json.loads((site / "index.json").read_text())["source"] == {
         "kind": "github-actions-artifacts", "location": f"{OWNER}/{REPO}", "ref": "main",
     }
-    for artifact in (1, 4):
+    for artifact in (1, 3, 4):
         source = snapshots[artifact]
         assert files_under(site / "runs" / source.name) == files_under(source)
-    print("Qualified default-branch History: only A and D; exact manifests and evidence.")
+    print("Qualified default-branch History: A, C, and D; PR B excluded; exact evidence.")
 
 
 if __name__ == "__main__":
