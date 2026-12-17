@@ -22,10 +22,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.3.1 image, which also ships the
+  # The stack under qualification: the released livingproof 17.3.3 image, which also ships the
   # Go1 and T1 robots (release-qualification#19).
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.3.1@sha256:b5d48041b2f1ed5d26a7ba62931313d90dc745a329749f26aaee42dc5dea846a
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.3.3@sha256:cae9d26bf9205b892cfc9aaad76d93997c9c0a1ad163c6a9ebe2e66e010a28ad
 
 jobs:
   plan:
@@ -80,7 +80,7 @@ jobs:
 
       - name: Save results
         id: results
-        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
+        uses: Living-Proof-Labs/livingproof-results-github-actions@cd33420b6a7a08949906d3dc4244da6d584e1157 # v4.6.2
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}

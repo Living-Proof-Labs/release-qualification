@@ -26,12 +26,12 @@ never implies the full product of every robot, simulator and scenario.
 
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
-| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.1). |
+| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.3). |
 | unitree-g1 | mujoco | any other | Only walk-hallway is in the first slice. Add other scenarios deliberately, one combination at a time. |
 | unitree-go1 | mujoco | any other | Only walk-hallway is qualified for Go1. Add other scenarios deliberately, one combination at a time. |
 | booster-t1 | mujoco | any other | Only walk-hallway is qualified for T1. Add other scenarios deliberately, one combination at a time. |
-| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.1). |
-| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.1). |
+| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.3). |
+| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.3). |
 
 A combination listed under Combinations is run even when a wildcard exclusion
 would otherwise match it. The check refuses an exclusion that names a listed
@@ -39,11 +39,12 @@ combination exactly.
 
 ## The stack under qualification
 
-The stack is the released livingproof 17.3.1 image, the first release that
-ships the Go1 and Booster T1 robots alongside G1. The `env` block and the `uses:`
+The stack is the released livingproof 17.3.3 image, which ships the Go1 and
+Booster T1 robots alongside G1 and locks `livingproof-verifier` 20.12.0 and
+`livingproof-results` 4.6.0 for full package provenance in `run.json`. The `env` block and the `uses:`
 pins in the workflow hold it:
 
-- shared image `ghcr.io/living-proof-labs/livingproof:17.3.1`, pinned by its
+- shared image `ghcr.io/living-proof-labs/livingproof:17.3.3`, pinned by its
   multi-architecture index digest. It carries the verifier and every robot,
   simulator and evaluator the configs name, so no combination has package
   overrides. The verifier version a run used is read from its `run.json` and
@@ -54,7 +55,7 @@ pins in the workflow hold it:
   livingproof-evaluator-scenario 2.2.10, and for the mock run livingproof-robot
   4.0.15, livingproof-sim 5.1.16 and livingproof-evaluator 4.4.5. The verifier
   refuses a config whose version differs from the installed package;
-- verify-action v1.8.0, livingproof-results-github-actions v4.6.0 and
+- verify-action v1.8.0, livingproof-results-github-actions v4.6.2 and
   report-action v1.10.1, each pinned by full commit and release tag.
 
 Each combination's config names its robot, simulator, scenario, world and
