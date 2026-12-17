@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Qualify
+
+# Runs the checked-in matrix (qualification/matrix.json) on demand, and on pull
+# requests that change the stack or the matrix, which are intentional batch
+# updates. Informational: it is not part of the Repository verification gate,
+# and a red run never blocks unrelated work. Jobs run on Ubuntu 24.04 because
+# verify-action and report-action start the pinned RUNTIME image themselves.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/qualify.yml
+      - qualification/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The stack under qualification: the customer template v2.0.0 baseline.
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.0.21@sha256:7787813c17ec4062c6ebb117f9f6ca73181bdbed33e70c65f3c60effdc55cb60
+  # Same overrides as the template, until the image carries world references
+  # (livingproof-worlds#89).
+  VERIFIER_VERSION: '20.8.0'
+  PACKAGES: livingproof-evaluator-run=3.1.9 livingproof-evaluator-scenario=2.2.5
+
+jobs:
+  plan:
+    name: Read the qualification matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      combinations: ${{ steps.matrix.outputs.combinations }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Export the combinations
+        id: matrix
+        run: echo "combinations=$(jq -c .combinations qualification/matrix.json)" >> "$GITHUB_OUTPUT"
+
+  qualify:
+    name: Qualify ${{ matrix.id }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.combinations) }}
+    steps:
+      # From here to Report: the customer template v2.0.0 steps, unchanged except
+      # for the config and the report artifact name each matrix job needs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify
+        id: verify
+        uses: Living-Proof-Labs/verify-action@fe40ac39bf38c1ab60ef175bed74a685cbc557b9 # v1.7.1
+        with:
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
+          config: ${{ matrix.config }}
+          output: ${{ runner.temp }}/livingproof-results
+          image: ${{ env.RUNTIME }}
+          verifier-version: ${{ env.VERIFIER_VERSION }}
+          packages: ${{ env.PACKAGES }}
+
+      - name: Save results
+        id: results
+        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
+        with:
+          source: ${{ runner.temp }}/livingproof-results
+          run-id: ${{ steps.verify.outputs.run_id }}
+
+      - name: Report
+        uses: Living-Proof-Labs/report-action@a0260bd1b2977a5639f75582ba8594446ef95575 # v1.10.0
+        with:
+          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
+          output: ${{ runner.temp }}/livingproof-report
+          image: ${{ env.RUNTIME }}
+          # report-action: give each matrix job in the same run a different name.
+          artifact-name: qualification-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # verify-action sets no outputs when the verifier exits non-zero, so keep
+      # whatever the verifier wrote for a failed combination.
+      - name: Keep verifier output from a failed run
+        if: ${{ !cancelled() && steps.verify.outputs.run_id == '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualification-failed-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/livingproof-results
+          if-no-files-found: warn
+
+      - name: Record provenance
+        if: ${{ !cancelled() }}
+        env:
+          COMBINATION: ${{ matrix.id }}
+          ROBOT: ${{ matrix.robot }}
+          SIM: ${{ matrix.sim }}
+          SCENARIO: ${{ matrix.scenario }}
+          CONFIG: ${{ matrix.config }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RESULTS_NAME: ${{ steps.results.outputs.artifact-name }}
+        run: |
+          {
+            echo "### Qualify $COMBINATION"
+            echo ""
+            echo "- Robot, simulator, scenario: \`$ROBOT\`, \`$SIM\`, \`$SCENARIO\`"
+            echo "- Verdict: \`${VERDICT:-no run recorded}\`"
+            echo "- Run ID: \`${RUN_ID:-none}\`"
+            echo "- Repository commit: \`$COMMIT\`"
+            echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
+            echo "- Action pins and stack: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/.github/workflows/qualify.yml"
+            echo "- Runtime image: \`$RUNTIME\`"
+            echo "- Verifier version: \`$VERIFIER_VERSION\`"
+            echo "- Packages: \`$PACKAGES\`"
+            echo "- Results artifact: \`${RESULTS_NAME:-none}\`"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Require a PASS verdict
+        env:
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+        run: test "$VERDICT" = PASS

@@ -1,0 +1,47 @@
+{
+  "format": "release-qualification-matrix/1",
+  "combinations": [
+    {
+      "id": "mock-mock",
+      "robot": "mock",
+      "sim": "mock",
+      "scenario": "none",
+      "config": "qualification/configs/mock-mock.json",
+      "purpose": "Inexpensive mock run that proves the Verify, Results and Report path before any real slice."
+    },
+    {
+      "id": "g1-mujoco-walk-hallway",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway",
+      "config": "qualification/configs/g1-mujoco-walk-hallway.json",
+      "purpose": "First real slice. The same trial as the customer template's example config."
+    }
+  ],
+  "exclusions": [
+    {
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "*",
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.0.21)."
+    },
+    {
+      "robot": "unitree-go1",
+      "sim": "*",
+      "scenario": "*",
+      "reason": "livingproof-unitree-go1 is not installed in the pinned shared image (livingproof 17.0.21)."
+    },
+    {
+      "robot": "booster-t1",
+      "sim": "*",
+      "scenario": "*",
+      "reason": "livingproof-booster-t1 is not installed in the pinned shared image (livingproof 17.0.21)."
+    },
+    {
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "*",
+      "reason": "Only walk-hallway is in the first slice. Add other scenarios deliberately, one combination at a time."
+    }
+  ]
+}

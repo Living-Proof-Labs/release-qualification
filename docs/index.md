@@ -20,7 +20,10 @@ as GitHub Actions workflow artifacts rather than published on GitHub Pages.
    `Living-Proof-Labs/livingproof-results-github-actions`, and
    `Living-Proof-Labs/report-action` on one inexpensive mock run inside the
    pinned `livingproof` runtime container.
-3. **Repository manual (`task manual:verify`):** Builds and validates this
+3. **Qualification matrix (`Qualify` workflow):** Runs the checked-in
+   [qualification matrix](qualification-matrix.md) on demand and on
+   batch-update pull requests. Informational, outside the required gate.
+4. **Repository manual (`task manual:verify`):** Builds and validates this
    manual from checked-in Markdown and `Taskfile.yml`, keeping the output as a
    14-day workflow artifact.
 

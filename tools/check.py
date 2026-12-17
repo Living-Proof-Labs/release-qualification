@@ -101,6 +101,144 @@ def _job_block(workflow_text: str, job_id: str) -> str | None:
     return "\n".join(out)
 
 
+MATRIX_PATH = "qualification/matrix.json"
+MATRIX_FORMAT = "release-qualification-matrix/1"
+QUALIFY_WORKFLOW = ".github/workflows/qualify.yml"
+VERIFIER_CONFIG_FORMAT = "livingproof-verifier-config/2.0.0"
+COMBINATION_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+COMBINATION_KEYS = ("id", "robot", "sim", "scenario", "config", "purpose")
+EXCLUSION_KEYS = ("robot", "sim", "scenario", "reason")
+
+
+def _reference_id(reference: object) -> str | None:
+    """Return the id part of an id@version reference, or None when it is not one."""
+    if not isinstance(reference, str) or reference.count("@") != 1:
+        return None
+    name, version = reference.split("@")
+    return name if name and version else None
+
+
+def check_matrix(root: Path) -> list[str]:
+    """Check the qualification matrix and the verifier config each combination names."""
+    errors: list[str] = []
+    matrix_path = root / MATRIX_PATH
+    if not matrix_path.is_file():
+        return [f"Missing {MATRIX_PATH}: the explicit robot x simulator x scenario matrix."]
+    try:
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"{MATRIX_PATH} is not valid JSON: {exc}"]
+    if not isinstance(matrix, dict) or matrix.get("format") != MATRIX_FORMAT:
+        return [f"{MATRIX_PATH} must be an object with format {MATRIX_FORMAT!r}."]
+
+    combinations = matrix.get("combinations")
+    if not isinstance(combinations, list) or not combinations:
+        return [f"{MATRIX_PATH} must list at least one combination under 'combinations'."]
+    seen_ids: set[str] = set()
+    triples: set[tuple[str, str, str]] = set()
+    has_mock = False
+    has_real = False
+    for index, combo in enumerate(combinations):
+        where = f"{MATRIX_PATH} combinations[{index}]"
+        if not isinstance(combo, dict):
+            errors.append(f"{where} must be an object.")
+            continue
+        missing = [key for key in COMBINATION_KEYS if not isinstance(combo.get(key), str) or not combo[key].strip()]
+        if missing:
+            errors.append(f"{where} is missing non-empty string field(s) {missing}.")
+            continue
+        extra = sorted(set(combo) - set(COMBINATION_KEYS))
+        if extra:
+            errors.append(f"{where} has unknown field(s) {extra}; allowed: {list(COMBINATION_KEYS)}.")
+        combo_id = combo["id"]
+        if not COMBINATION_ID_RE.match(combo_id):
+            errors.append(f"{where} id {combo_id!r} must be lowercase words joined by '-', for example 'g1-mujoco-walk-hallway'.")
+        if combo_id in seen_ids:
+            errors.append(f"{where} repeats combination id {combo_id!r}.")
+        seen_ids.add(combo_id)
+        triples.add((combo["robot"], combo["sim"], combo["scenario"]))
+        if combo["robot"] == "mock" and combo["sim"] == "mock":
+            has_mock = True
+        else:
+            has_real = True
+
+        config_path = root / combo["config"]
+        if not combo["config"].startswith("qualification/configs/") or not config_path.is_file():
+            errors.append(f"{where} config {combo['config']!r} must be an existing file under qualification/configs/.")
+            continue
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{combo['config']} is not valid JSON: {exc}")
+            continue
+        trial = config.get("trial") if isinstance(config, dict) else None
+        if not isinstance(trial, dict) or config.get("format") != VERIFIER_CONFIG_FORMAT:
+            errors.append(f"{combo['config']} must use format {VERIFIER_CONFIG_FORMAT!r} with a 'trial' object.")
+            continue
+        if trial.get("name") != combo_id:
+            errors.append(f"{combo['config']} trial.name must equal the combination id {combo_id!r}.")
+        for field, expected in (("robot", combo["robot"]), ("sim", combo["sim"])):
+            actual = _reference_id(trial.get(field))
+            if actual != expected:
+                errors.append(
+                    f"{combo['config']} trial.{field} must be '{expected}@<version>' to match {where}; found {trial.get(field)!r}."
+                )
+        scenario = trial.get("scenario")
+        if combo["scenario"] == "none":
+            if scenario is not None:
+                errors.append(f"{combo['config']} names scenario {scenario!r}, but {where} says 'none'.")
+        elif _reference_id(scenario) != combo["scenario"]:
+            errors.append(
+                f"{combo['config']} trial.scenario must be '{combo['scenario']}@<version>' to match {where}; found {scenario!r}."
+            )
+        evaluators = config.get("evaluators")
+        if not isinstance(evaluators, list) or not evaluators or not all(
+            isinstance(ev, dict) and ev.get("package") and ev.get("version") for ev in evaluators
+        ):
+            errors.append(f"{combo['config']} must name each evaluator by package and exact version.")
+
+    if not has_mock:
+        errors.append(f"{MATRIX_PATH} must keep one inexpensive mock combination (robot 'mock', sim 'mock').")
+    if not has_real:
+        errors.append(f"{MATRIX_PATH} must include at least one real robot and simulator combination.")
+
+    exclusions = matrix.get("exclusions")
+    if not isinstance(exclusions, list) or not exclusions:
+        errors.append(f"{MATRIX_PATH} must state its exclusions under 'exclusions' instead of implying the full product.")
+    else:
+        for index, exclusion in enumerate(exclusions):
+            where = f"{MATRIX_PATH} exclusions[{index}]"
+            if not isinstance(exclusion, dict) or any(
+                not isinstance(exclusion.get(key), str) or not exclusion[key].strip() for key in EXCLUSION_KEYS
+            ):
+                errors.append(f"{where} must set non-empty {list(EXCLUSION_KEYS)} ('*' matches any).")
+                continue
+            if (exclusion["robot"], exclusion["sim"], exclusion["scenario"]) in triples:
+                errors.append(f"{where} excludes a combination the matrix runs; remove one of them.")
+
+    workflow = root / QUALIFY_WORKFLOW
+    if not workflow.is_file():
+        errors.append(f"Missing {QUALIFY_WORKFLOW}, which runs the matrix on demand.")
+    else:
+        text = workflow.read_text(encoding="utf-8")
+        if "workflow_dispatch:" not in text:
+            errors.append(f"{QUALIFY_WORKFLOW} must run on demand (workflow_dispatch).")
+        for trigger in ("merge_group:", "push:", "schedule:"):
+            if trigger in text:
+                errors.append(
+                    f"{QUALIFY_WORKFLOW} must not trigger on {trigger.rstrip(':')}; qualification runs on demand and on batch-update pull requests only."
+                )
+        if MATRIX_PATH not in text:
+            errors.append(f"{QUALIFY_WORKFLOW} must read its combinations from {MATRIX_PATH}.")
+        if "fail-fast: false" not in text:
+            errors.append(f"{QUALIFY_WORKFLOW} must set fail-fast: false so every combination records a result.")
+
+    verify_wf = root / ".github/workflows/verify.yml"
+    if verify_wf.is_file() and "qualify.yml" in verify_wf.read_text(encoding="utf-8"):
+        errors.append(".github/workflows/verify.yml must not call qualify.yml; the matrix stays outside the required gate.")
+    return errors
+
+
 def check_repository(root: Path) -> list[str]:
     """Return a list of deterministic check errors (empty list means pass)."""
     errors: list[str] = []
@@ -426,6 +564,7 @@ def check_repository(root: Path) -> list[str]:
         if "build-manual@" not in mtext or not re.search(r"^\s{10}mode:\s*preview\s*$", mtext, re.M):
             errors.append(".github/workflows/manual.yml must invoke build-manual in mode: preview.")
 
+    errors.extend(check_matrix(root))
     return errors
 
 

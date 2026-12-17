@@ -78,6 +78,15 @@ requests, `merge_group`, `push` to `main`, and `workflow_dispatch`:
    success across all pre-merge jobs (allowing `release-candidate` to skip only
    on `push`, `workflow_dispatch`, and `merge_group`).
 
+## Qualification matrix
+
+[`.github/workflows/qualify.yml`](.github/workflows/qualify.yml) runs the
+checked-in [qualification matrix](docs/qualification-matrix.md) on demand
+(`workflow_dispatch`) and on pull requests that change the workflow or
+`qualification/`. It runs Verify → Results → Report once per combination,
+keeps each report as a workflow artifact, and records provenance in the job
+summary. It is informational and stays outside the required gate.
+
 ## Repository layout
 
 | Path | Purpose |
@@ -87,10 +96,14 @@ requests, `merge_group`, `push` to `main`, and `workflow_dispatch`:
 | [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) | Development container pinned to the multi-architecture `livingproof` development image |
 | [`.github/workflows/verify.yml`](.github/workflows/verify.yml) | Required deterministic checks, mock smoke test, manual check, and verification gate |
 | [`.github/workflows/manual.yml`](.github/workflows/manual.yml) | Reusable repository manual preview build and verification workflow |
+| [`.github/workflows/qualify.yml`](.github/workflows/qualify.yml) | On-demand qualification matrix workflow (informational) |
+| [`qualification/matrix.json`](qualification/matrix.json) | Explicit robot × simulator × scenario combinations and stated exclusions |
+| [`qualification/configs/`](qualification/configs/mock-mock.json) | One verifier config per combination |
 | [`fixtures/smoke-mock-config.json`](fixtures/smoke-mock-config.json) | Mock verifier configuration for the `Verify → Results → Report` smoke check |
 | [`tools/check.py`](tools/check.py) | Fast deterministic repository, pin, privacy, and workflow checks |
 | [`tools/run_tests.py`](tools/run_tests.py) | Python standard-library `unittest` runner with JUnit XML output |
 | [`tests/test_repository_scaffold.py`](tests/test_repository_scaffold.py) | Automated tests for repository checks, pins, and verification-gate contracts |
+| [`tests/test_qualification_matrix.py`](tests/test_qualification_matrix.py) | Automated tests for the qualification matrix check |
 | [`tools/manual/build.py`](tools/manual/build.py) | Zensical manual builder, hash-locked requirements, and manual verification tests |
 
 Original content in this repository is licensed under the
