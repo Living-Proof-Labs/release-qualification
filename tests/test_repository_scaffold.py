@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for release-qualification scaffold checks, pins, privacy guards, and gate contract."""
+"""Tests for release-qualification scaffold checks, pins, Pages deployment guards, and gate contract."""
 
 from __future__ import annotations
 
@@ -71,11 +71,12 @@ class RepositoryScaffoldTests(unittest.TestCase):
             errors = repo_check.check_repository(copy)
             self.assertTrue(any("40-char SHA pin" in err for err in errors), errors)
 
-    def test_rejects_public_pages_and_unsafe_triggers_while_private(self) -> None:
+    def test_rejects_pages_deployment_outside_the_deployer_and_unsafe_triggers(self) -> None:
         cases = (
             ("pages: write", "pages: write"),
             ("id-token: write", "id-token: write"),
             ("publish-pr-previews", "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews"),
+            ("actions/deploy-pages", "actions/deploy-pages"),
             ("pull_request_target", "pull_request_target:"),
             ("mode: release", "mode: release"),
         )
@@ -86,6 +87,95 @@ class RepositoryScaffoldTests(unittest.TestCase):
                 wf.write_text(wf.read_text(encoding="utf-8") + f"\n      {line}\n", encoding="utf-8")
                 errors = repo_check.check_repository(copy)
                 self.assertTrue(any(token in err for err in errors), errors)
+
+    def test_callers_may_grant_pages_permissions_but_not_deploy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = self._copy_repo(Path(tmp))
+            wf = copy / ".github/workflows/release.yml"
+            wf.write_text(wf.read_text(encoding="utf-8") + "\n      # mode: release in a comment is fine\n", encoding="utf-8")
+            self.assertEqual(repo_check.check_repository(copy), [])
+            wf.write_text(wf.read_text(encoding="utf-8") + "\n      - uses: actions/deploy-pages\n", encoding="utf-8")
+            errors = repo_check.check_repository(copy)
+            self.assertTrue(any("only .github/workflows/pages.yml may build or deploy" in e for e in errors), errors)
+
+    def test_rejects_a_deployer_that_could_publish_a_branch(self) -> None:
+        cases = (
+            ("    if: github.ref == 'refs/heads/main'\n", "", "must only run on refs/heads/main"),
+            ("      group: repository-manual-pages\n", "      group: pages-${{ github.ref }}\n", "repository-manual-pages"),
+            ("      cancel-in-progress: false\n", "      cancel-in-progress: true\n", "must not cancel"),
+            ("      name: github-pages\n", "      name: preview\n", "github-pages environment"),
+            ("          mode: release\n", "          mode: preview\n", "release mode"),
+            ("          QUALIFICATION_HISTORY: required\n", "", "live report history"),
+            ("on:\n  workflow_call:\n", "on:\n  workflow_call:\n  push:\n", "reusable only"),
+        )
+        for old, new, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+                copy = self._copy_repo(Path(tmp))
+                wf = copy / ".github/workflows/pages.yml"
+                text = wf.read_text(encoding="utf-8")
+                self.assertIn(old, text)
+                wf.write_text(text.replace(old, new, 1), encoding="utf-8")
+                errors = repo_check.check_repository(copy)
+                self.assertTrue(any(message in err for err in errors), errors)
+
+    def test_rejects_preview_and_release_triggers_that_bypass_main(self) -> None:
+        cases = (
+            (".github/workflows/manual-previews.yml", "  workflow_dispatch:\n", "  workflow_dispatch:\n  pull_request:\n",
+             "only on workflow_run"),
+            (".github/workflows/manual-previews.yml",
+             "github.event.workflow_run.head_repository.full_name == github.repository", "true", "skip fork runs"),
+            (".github/workflows/manual-previews.yml", "github.event.workflow_run.head_branch == 'main'", "true",
+             "Qualify on main"),
+            (".github/workflows/release.yml", "    branches: [main]\n", "    branches: [main, 'vera/**']\n",
+             "push to main only"),
+            (".github/workflows/release.yml", "    uses: ./.github/workflows/verify.yml\n", "    uses: ./.github/workflows/manual.yml\n",
+             "Verify before releasing"),
+        )
+        for rel, old, new, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+                copy = self._copy_repo(Path(tmp))
+                wf = copy / rel
+                text = wf.read_text(encoding="utf-8")
+                self.assertIn(old, text)
+                wf.write_text(text.replace(old, new, 1), encoding="utf-8")
+                errors = repo_check.check_repository(copy)
+                self.assertTrue(any(message in err for err in errors), errors)
+
+    def test_verify_drops_closed_previews_and_skips_its_jobs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = self._copy_repo(Path(tmp))
+            wf = copy / ".github/workflows/verify.yml"
+            text = wf.read_text(encoding="utf-8")
+            wf.write_text(text.replace("edited, closed]", "edited]", 1), encoding="utf-8")
+            errors = repo_check.check_repository(copy)
+            self.assertTrue(any("pull_request closed" in e for e in errors), errors)
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = self._copy_repo(Path(tmp))
+            wf = copy / ".github/workflows/verify.yml"
+            text = wf.read_text(encoding="utf-8")
+            marker = "    name: Mock Verify -> Results -> Report smoke\n    if: github.event.action != 'closed'\n"
+            self.assertIn(marker, text)
+            wf.write_text(text.replace(marker, "    name: Mock Verify -> Results -> Report smoke\n", 1), encoding="utf-8")
+            errors = repo_check.check_repository(copy)
+            self.assertTrue(any("job 'smoke' must skip" in e for e in errors), errors)
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = self._copy_repo(Path(tmp))
+            wf = copy / ".github/workflows/verify.yml"
+            text = wf.read_text(encoding="utf-8")
+            wf.write_text(text.replace("  workflow_call:\n", "  push:\n    branches: [main]\n", 1), encoding="utf-8")
+            errors = repo_check.check_repository(copy)
+            self.assertTrue(any("must not run on push" in e for e in errors), errors)
+            self.assertTrue(any("workflow_call" in e for e in errors), errors)
+
+    def test_markdown_may_link_into_generated_report_history(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = self._copy_repo(Path(tmp))
+            shutil.rmtree(copy / "docs/reports", ignore_errors=True)
+            self.assertEqual(repo_check.check_repository(copy), [])
+            page = copy / "docs/qualification-history.md"
+            page.write_text(page.read_text(encoding="utf-8") + "\n[gone](missing/index.html)\n", encoding="utf-8")
+            errors = repo_check.check_repository(copy)
+            self.assertTrue(any("missing/index.html" in e for e in errors), errors)
 
     def test_rejects_python_packaging_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

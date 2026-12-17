@@ -18,6 +18,8 @@ REQUIRED_PAGES = (
     "AGENTS.html",
     "tasks.html",
     "docs/contribute.html",
+    "docs/qualification-history.html",
+    "docs/reports/index.html",
     "version.html",
     "LICENSE.html",
     "build.json",
@@ -35,6 +37,18 @@ def test_required_pages_and_metadata_exist() -> None:
     tasks_html = (HTML / "tasks.html").read_text(encoding="utf-8")
     assert "Generated from <code>Taskfile.yml</code>" in tasks_html
     assert "<table>" in tasks_html
+
+
+def test_report_history_is_published_and_linked() -> None:
+    history_page = (HTML / "docs/qualification-history.html").read_text(encoding="utf-8")
+    assert 'href="reports/index.html"' in history_page
+    index_page = (HTML / "index.html").read_text(encoding="utf-8")
+    assert 'href="docs/reports/index.html"' in index_page
+    summary = (HTML / "docs/reports/index.html").read_text(encoding="utf-8")
+    assert "Qualification report history" in summary
+    if 'href="history/index.html"' in summary:
+        for rel in ("index.html", "index.json", ".nojekyll"):
+            assert (HTML / "docs/reports/history" / rel).exists(), f"missing viewer file {rel}"
 
 
 def test_every_local_link_resolves() -> None:

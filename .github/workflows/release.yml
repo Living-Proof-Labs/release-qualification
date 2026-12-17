@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Release
+
+# Every push to main: Verify, then a semantic release when the commits call for
+# one, then publish the latest release's manual. Modelled on report-action.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    permissions:
+      contents: read
+      checks: write
+      actions: read
+    uses: ./.github/workflows/verify.yml
+
+  release:
+    needs: verify
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      vars.RELEASES_ENABLED != 'false' && needs.verify.result == 'success'
+    permissions:
+      contents: write
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
+
+  pages:
+    needs: release
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.release.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

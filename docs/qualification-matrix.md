@@ -10,6 +10,7 @@ never implies the full product of every robot, simulator and scenario.
 
 - Matrix: [qualification/matrix.json](../qualification/matrix.json)
 - Verifier configs, one per combination: [qualification/configs/](../qualification/configs/mock-mock.json)
+- Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
 - Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
 
 ## Combinations
@@ -158,7 +159,10 @@ To record it, a person copies the proposal into
 `qualification/last-passing.json` in a pull request. `task check` validates that file
 whenever it exists. Nothing is committed automatically, the customer template is
 never changed, and a red run records nothing and blocks nothing; the previous
-last passing set stays in place. No set has been recorded yet.
+last passing set stays in place.
+
+The recorded set and the recent Qualify results on `main` are published in the
+[qualification report history](qualification-history.md).
 
 ## Known gaps upstream
 

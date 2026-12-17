@@ -6,9 +6,9 @@ End-to-end release qualification for Living Proof Labs across supported robot,
 simulator, and scenario combinations.
 
 Start with the [repository manual entry page](docs/index.md) and the
-[contribution guide](docs/contribute.md). While this repository is private,
-built manuals and trial reports are retained as GitHub Actions workflow
-artifacts rather than published to GitHub Pages.
+[contribution guide](docs/contribute.md). The manual and the
+[qualification report history](docs/qualification-history.md) are published at
+[docs.livingprooflabs.com/release-qualification](https://docs.livingprooflabs.com/release-qualification/).
 
 ## Scope
 
@@ -38,13 +38,13 @@ task verify
 `artifacts/tests.xml`.
 
 Build and verify the repository manual locally using
-[`brand/docs/brand.css`](https://github.com/Living-Proof-Labs/living-proof-labs.github.io/blob/v2.4.2/brand/docs/brand.css)
-from `living-proof-labs.github.io` `v2.4.2`:
+[`brand/docs/brand.css`](https://github.com/Living-Proof-Labs/living-proof-labs.github.io/blob/v2.4.3/brand/docs/brand.css)
+from `living-proof-labs.github.io` `v2.4.3`:
 
 ```sh
 task manual:setup
 mkdir -p artifacts/manual
-gh api repos/Living-Proof-Labs/living-proof-labs.github.io/contents/brand/docs/brand.css?ref=v2.4.2 \
+gh api repos/Living-Proof-Labs/living-proof-labs.github.io/contents/brand/docs/brand.css?ref=v2.4.3 \
   --jq .content | base64 -d > artifacts/manual/brand.css
 task manual:build
 task manual:verify
@@ -53,7 +53,9 @@ task manual:verify
 ## Short continuous integration path
 
 [`.github/workflows/verify.yml`](.github/workflows/verify.yml) runs on pull
-requests, `merge_group`, `push` to `main`, and `workflow_dispatch`:
+requests, `merge_group` and `workflow_dispatch`, and on every push to `main`
+through [`.github/workflows/release.yml`](.github/workflows/release.yml). Its jobs
+skip when a pull request closes; that run only lets the preview drop:
 
 1. **`check`:** Runs `task setup`, `task check`, and `task test`, publishes
    individual JUnit cases to the Actions job summary and GitHub Checks via
@@ -66,12 +68,12 @@ requests, `merge_group`, `push` to `main`, and `workflow_dispatch`:
    `Living-Proof-Labs/report-action`. Confirms verdict `PASS`, provenance,
    staged Results artifact, byte-identical `run.json` preservation, and assembled
    HTML report (`index.html`, `index.json`, `runs/<id>/run.json`), keeping both
-   Results and Report as workflow artifacts with no GitHub Pages deployment.
+   Results and Report as workflow artifacts.
 3. **`manual`:** Calls [`.github/workflows/manual.yml`](.github/workflows/manual.yml),
    which invokes `Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual`
-   in `preview` mode, publishes manual check counts to the Actions summary and
-   GitHub Checks, and retains the manual and `pr-preview-site` as 14-day
-   workflow artifacts.
+   in `preview` mode (including the live report history), publishes manual check
+   counts to the Actions summary and GitHub Checks, and retains the manual and
+   `pr-preview-site` as 14-day workflow artifacts.
 4. **`release-candidate`:** Computes candidate version metadata on pull
    requests targeting `main`.
 5. **`verification-gate` (`Repository verification gate`):** Enforces complete
@@ -89,6 +91,22 @@ summary. A pull request can overlay one candidate library, and a green baseline
 run proposes the last passing set. It is informational and stays outside the
 required gate.
 
+## Published manual and pull request previews
+
+- [`.github/workflows/release.yml`](.github/workflows/release.yml) runs on every
+  push to `main`: it calls Verify, cuts a semantic release when the commits call
+  for one, then publishes the latest release's manual.
+- [`.github/workflows/manual-previews.yml`](.github/workflows/manual-previews.yml)
+  republishes after each pull request Verify run (adding or dropping that pull
+  request's preview under `pr/<number>/`) and after each Qualify run on `main`
+  (refreshing the report history without a new release).
+- Both call [`.github/workflows/pages.yml`](.github/workflows/pages.yml), the one
+  deployer. It rebuilds the manual from the latest release tag with the
+  `living-proof-labs.github.io` `build-manual` action in release mode, adds the
+  open pull request previews with `publish-pr-previews`, and deploys inside the
+  `repository-manual-pages` lock to the `github-pages` environment, which is
+  limited to `main`. It never builds the main site from a branch.
+
 ## Repository layout
 
 | Path | Purpose |
@@ -99,15 +117,21 @@ required gate.
 | [`.github/workflows/verify.yml`](.github/workflows/verify.yml) | Required deterministic checks, mock smoke test, manual check, and verification gate |
 | [`.github/workflows/manual.yml`](.github/workflows/manual.yml) | Reusable repository manual preview build and verification workflow |
 | [`.github/workflows/qualify.yml`](.github/workflows/qualify.yml) | On-demand qualification matrix workflow (informational) |
+| [`.github/workflows/release.yml`](.github/workflows/release.yml) | Verify, semantic release and manual publication on `main` |
+| [`.github/workflows/manual-previews.yml`](.github/workflows/manual-previews.yml) | Republishes the manual for pull request previews and after Qualify on `main` |
+| [`.github/workflows/pages.yml`](.github/workflows/pages.yml) | The single GitHub Pages deployer: latest release manual plus open previews |
 | [`qualification/matrix.json`](qualification/matrix.json) | Explicit robot × simulator × scenario combinations and stated exclusions |
 | [`qualification/configs/`](qualification/configs/mock-mock.json) | One verifier config per combination |
 | [`fixtures/smoke-mock-config.json`](fixtures/smoke-mock-config.json) | Mock verifier configuration for the `Verify → Results → Report` smoke check |
 | [`tools/qualify.py`](tools/qualify.py) | Plans Qualify runs, overlays one candidate library, writes evidence and assembles the last passing set |
-| [`tools/check.py`](tools/check.py) | Fast deterministic repository, pin, privacy, and workflow checks |
+| [`tools/check.py`](tools/check.py) | Fast deterministic repository, pin, Pages deployment, and workflow checks |
 | [`tools/run_tests.py`](tools/run_tests.py) | Python standard-library `unittest` runner with JUnit XML output |
 | [`tests/test_repository_scaffold.py`](tests/test_repository_scaffold.py) | Automated tests for repository checks, pins, and verification-gate contracts |
 | [`tests/test_qualification_matrix.py`](tests/test_qualification_matrix.py) | Automated tests for the qualification matrix check |
 | [`tests/test_qualify.py`](tests/test_qualify.py) | Automated tests for the candidate overlay, evidence and last passing set |
+| [`tools/manual/prepare_reports.py`](tools/manual/prepare_reports.py) | Loads Qualify results and assembles the published report history |
+| [`tests/test_prepare_reports.py`](tests/test_prepare_reports.py) | Automated tests for the report history preparation |
+| [`tests/test_manual_build.py`](tests/test_manual_build.py) | Automated tests for the manual's static passthrough |
 | [`tools/manual/build.py`](tools/manual/build.py) | Zensical manual builder, hash-locked requirements, and manual verification tests |
 
 Original content in this repository is licensed under the

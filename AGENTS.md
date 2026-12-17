@@ -13,10 +13,14 @@ Resolved adoption commit: `8084b8c67004b020e63d3912f620c45c87e88d69`.
 - **Workflow-only repository (addition).** This repository hosts
   cross-repository qualification workflows, fixtures, and documentation. It
   does not publish a Python package or package distribution.
-- **Private artifact-only reporting (addition).** While this repository is
-  private, keep repository manuals, preview archives, and trial
-  results/reports as GitHub Actions workflow artifacts. Do not enable GitHub
-  Pages or public deployments without explicit owner approval.
+- **Published manual and report history (addition).** This repository is
+  public. Its manual and qualification report history publish to GitHub Pages
+  at `https://docs.livingprooflabs.com/release-qualification/` only from the
+  latest published release, rebuilt by the `Release` and `Publish manual`
+  workflows inside the single `repository-manual-pages` lock and the
+  `github-pages` environment limited to `main`. Pull request previews publish
+  only under `pr/<number>/` and drop when the pull request closes; no branch or
+  pull request deploys over the main site.
 - **No required exhaustive gate (addition).** Only deterministic checks, manual
   build/verification, and the inexpensive mock smoke check belong in
   `Repository verification gate`. Exhaustive qualification matrices stay

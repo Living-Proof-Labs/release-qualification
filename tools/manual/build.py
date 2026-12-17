@@ -20,6 +20,39 @@ OUT = ROOT / "artifacts/manual"
 STAGED_BRAND_CSS = OUT / "brand.css"
 REPO_NAME = "release-qualification"
 REPO_URL = f"https://github.com/Living-Proof-Labs/{REPO_NAME}"
+# Generated or pre-built static directories passed through into the built manual.
+# build-manual reserves the same directories in MANUAL_STATIC_DIRS and copies them
+# again after this build; the bytes are identical, so both copies agree.
+DEFAULT_STATIC_DIRS = ("docs/reports", "docs/static")
+
+
+def static_dirs(value: str | None = None) -> tuple[str, ...]:
+    """Read MANUAL_STATIC_DIRS: build-manual's JSON list, or whitespace-separated paths."""
+    value = os.environ.get("MANUAL_STATIC_DIRS", "") if value is None else value
+    value = value.strip()
+    raw = json.loads(value) if value.startswith("[") else value.split()
+    if not isinstance(raw, list) or not all(isinstance(d, str) for d in raw):
+        raise ValueError(f"MANUAL_STATIC_DIRS must list directories: {value!r}")
+    dirs = tuple(posixpath.normpath(d).strip("/") for d in raw) or DEFAULT_STATIC_DIRS
+    for rel in dirs:
+        if rel.startswith("..") or rel in ("", ".", "docs") or not rel.startswith("docs/"):
+            raise ValueError(f"Static directory must be a subdirectory of docs/: {rel!r}")
+    return dirs
+
+
+def in_static_dir(resolved: str, dirs: tuple[str, ...]) -> bool:
+    return any(resolved == rel or resolved.startswith(rel + "/") for rel in dirs)
+
+
+def copy_static_dirs(html: Path, dirs: tuple[str, ...]) -> None:
+    for rel in dirs:
+        src = ROOT / rel
+        if not src.is_dir():
+            continue
+        for item in src.rglob("*"):
+            if item.is_symlink():
+                raise ValueError(f"Static directory contains a symlink: {item}")
+        shutil.copytree(src, html / rel, dirs_exist_ok=False)
 
 
 def run(*args: str) -> str:
@@ -95,6 +128,7 @@ def build() -> None:
         "sources": {},
     }
 
+    passthrough = static_dirs()
     link_re = re.compile(r'\]\(([^)\s]+)((?:\s+(?:"[^"]*"|\'[^\']*\'))?)\)')
 
     for path, destination in mapping.items():
@@ -117,6 +151,10 @@ def build() -> None:
                     return f"](overview.md#{url.fragment}{title})"
                 return match[0]
             resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), url.path))
+            if in_static_dir(resolved, passthrough):
+                # Keep links into passed-through static directories local to the manual.
+                relative = posixpath.relpath(resolved, posixpath.dirname(destination) or ".")
+                return "](" + urlunsplit(("", "", relative, url.query, url.fragment)) + title + ")"
             if resolved in mapping:
                 relative = posixpath.relpath(
                     mapping[resolved], posixpath.dirname(destination) or "."
@@ -182,6 +220,7 @@ def build() -> None:
     site_dir = OUT / "site"
     if site_dir.exists() and not html.exists():
         site_dir.rename(html)
+    copy_static_dirs(html, passthrough)
     (html / "build.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 

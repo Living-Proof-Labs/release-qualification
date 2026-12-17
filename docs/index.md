@@ -7,14 +7,16 @@ robot, simulator, and scenario combinations.
 
 Start with the [repository overview](../README.md) for the short local and
 continuous integration paths, or read the [contribution guide](contribute.md).
-While this repository remains private, the manual and trial reports are retained
-as GitHub Actions workflow artifacts rather than published on GitHub Pages.
+
+**Review the qualifying results:** the
+[qualification report history](qualification-history.md) links the
+[published report history](reports/index.html) and the recorded last passing set.
 
 ## Verification pipeline
 
 1. **Deterministic repository checks (`task verify`):** Validates SPDX headers,
    guideline pins, action SHA pins, container digest pins, mock fixture schema,
-   private artifact-only guardrails, and verification-gate completeness.
+   GitHub Pages deployment guardrails, and verification-gate completeness.
 2. **Mock `Verify → Results → Report` smoke (`smoke`):** Runs
    `Living-Proof-Labs/verify-action`,
    `Living-Proof-Labs/livingproof-results-github-actions`, and
@@ -22,10 +24,18 @@ as GitHub Actions workflow artifacts rather than published on GitHub Pages.
    pinned `livingproof` runtime container.
 3. **Qualification matrix (`Qualify` workflow):** Runs the checked-in
    [qualification matrix](qualification-matrix.md) on demand and on
-   batch-update pull requests. Informational, outside the required gate.
+   batch-update pull requests. Informational, outside the required gate. Its
+   results on `main` feed the [report history](qualification-history.md).
 4. **Repository manual (`task manual:verify`):** Builds and validates this
-   manual from checked-in Markdown and `Taskfile.yml`, keeping the output as a
-   14-day workflow artifact.
+   manual from checked-in Markdown and `Taskfile.yml`, including the report
+   history. Pull requests get a preview under
+   `https://docs.livingprooflabs.com/release-qualification/pr/<number>/`,
+   removed when the pull request closes.
+5. **Published manual (`Release` and `Publish manual` workflows):** Each
+   release on `main` publishes its manual to
+   [docs.livingprooflabs.com/release-qualification](https://docs.livingprooflabs.com/release-qualification/).
+   A Qualify run on `main` republishes the same release with a refreshed report
+   history. No branch or pull request ever deploys over the main site.
 
 ## Related manuals
 

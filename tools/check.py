@@ -34,6 +34,20 @@ TASKFILE_GUIDELINES_RE = re.compile(
 MD_LINK_RE = re.compile(r'\]\(([^)\s]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\)')
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 NON_SKIPPABLE_GATE_JOBS = ("check", "smoke", "manual")
+# Built by tools/manual/prepare_reports.py at manual build time (git-ignored);
+# Markdown may link into it although it is absent from a fresh checkout.
+GENERATED_DOC_DIRS = ("docs/reports",)
+PAGES_DEPLOYER = ".github/workflows/pages.yml"
+# Callers grant the deployer's permissions; a reusable workflow cannot exceed its caller.
+PAGES_CALLERS = (".github/workflows/release.yml", ".github/workflows/manual-previews.yml")
+PAGES_DEPLOY_TOKENS = (
+    "actions/deploy-pages",
+    "actions/upload-pages-artifact",
+    "publish-pr-previews",
+    "mode: release",
+)
+PAGES_PERMISSION_TOKENS = ("pages: write", "id-token: write")
+CLOSED_SKIP = "github.event.action != 'closed'"
 EXPECTED_LOCK_HEADER = (
     "#    uv pip compile tools/manual/requirements.in "
     "--generate-hashes --output-file=tools/manual/requirements.lock"
@@ -379,6 +393,83 @@ def check_last_passing(root: Path) -> list[str]:
     return qualify.validate_record(record)
 
 
+def check_pages_workflows(root: Path) -> list[str]:
+    """The published site: one deployer on main, PR previews additive, closed PRs dropped."""
+    errors: list[str] = []
+    wf_dir = root / ".github/workflows"
+
+    def read(rel: str) -> str | None:
+        path = root / rel
+        if not path.is_file():
+            errors.append(f"Missing {rel}.")
+            return None
+        return path.read_text(encoding="utf-8")
+
+    deployer = read(PAGES_DEPLOYER)
+    if deployer is not None:
+        triggers, err = workflow_triggers(deployer)
+        if err or set(triggers) != {"workflow_call"}:
+            errors.append(f"{PAGES_DEPLOYER} must be reusable only (on: workflow_call).")
+        for pattern, message in (
+            (r"^\s{4}if:\s*github\.ref\s*==\s*'refs/heads/main'\s*$", "must only run on refs/heads/main"),
+            (r"^\s{6}group:\s*repository-manual-pages\s*$", "must use the repository-manual-pages concurrency group"),
+            (r"^\s{6}cancel-in-progress:\s*false\s*$", "must not cancel a deployment in progress"),
+            (r"^\s{6}name:\s*github-pages\s*$", "must deploy through the github-pages environment"),
+            (r"resolve-latest-release@", "must build main from the latest published release"),
+            (r"^\s{10}ref:\s*refs/tags/\$\{\{\s*steps\.release\.outputs\.tag\s*\}\}\s*$", "must check out the release tag"),
+            (r"^\s{10}mode:\s*release\s*$", "must build the manual in release mode"),
+            (r"^\s{10}preview-workflow:\s*verify\.yml\s*$", "must take previews from verify.yml"),
+            (r"^\s{10}QUALIFICATION_HISTORY:\s*required\s*$", "must require the live report history"),
+        ):
+            if not re.search(pattern, deployer, re.M):
+                errors.append(f"{PAGES_DEPLOYER} {message}.")
+
+    release = read(".github/workflows/release.yml")
+    if release is not None:
+        triggers, err = workflow_triggers(release)
+        if err or set(triggers) - {"push", "workflow_dispatch"} or "push" not in triggers:
+            errors.append(".github/workflows/release.yml must run only on push (and workflow_dispatch).")
+        if not re.search(r"^\s{2}push:\s*\n\s{4}branches:\s*\[main\]\s*$", release, re.M):
+            errors.append(".github/workflows/release.yml must run on push to main only.")
+        if "uses: ./.github/workflows/verify.yml" not in release:
+            errors.append(".github/workflows/release.yml must run Verify before releasing.")
+        if "uses: ./.github/workflows/pages.yml" not in release:
+            errors.append(".github/workflows/release.yml must publish through pages.yml.")
+
+    previews = read(".github/workflows/manual-previews.yml")
+    if previews is not None:
+        triggers, err = workflow_triggers(previews)
+        if err or set(triggers) != {"workflow_run", "workflow_dispatch"}:
+            errors.append(
+                ".github/workflows/manual-previews.yml must run only on workflow_run and workflow_dispatch."
+            )
+        for needle, message in (
+            ("uses: ./.github/workflows/pages.yml", "must publish through pages.yml"),
+            ("github.event.workflow_run.head_repository.full_name == github.repository", "must skip fork runs"),
+            ("github.event.workflow_run.head_branch == 'main'", "must refresh history only for Qualify on main"),
+        ):
+            if needle not in previews:
+                errors.append(f".github/workflows/manual-previews.yml {message}.")
+
+    verify = (wf_dir / "verify.yml").read_text(encoding="utf-8") if (wf_dir / "verify.yml").is_file() else None
+    if verify is not None:
+        triggers, err = workflow_triggers(verify)
+        pr_types = re.search(r"^\s{2}pull_request:\s*\n\s{4}types:\s*\[([^\]]*)\]", verify, re.M)
+        if not pr_types or "closed" not in [t.strip() for t in pr_types.group(1).split(",")]:
+            errors.append(
+                ".github/workflows/verify.yml must run on pull_request closed so a closed PR's preview drops."
+            )
+        if "workflow_call" not in triggers:
+            errors.append(".github/workflows/verify.yml must be callable (workflow_call) by release.yml.")
+        if "push" in triggers:
+            errors.append(".github/workflows/verify.yml must not run on push; release.yml calls it on main.")
+        for job in _top_level_jobs(verify):
+            block = _job_block(verify, job) or ""
+            if not re.search(r"^\s{4}if:.*" + re.escape(CLOSED_SKIP), block, re.M):
+                errors.append(f".github/workflows/verify.yml job {job!r} must skip when a pull request closes.")
+    return errors
+
+
 def check_repository(root: Path, github_event: str | None = None) -> list[str]:
     """Return a list of deterministic check errors (empty list means pass)."""
     errors: list[str] = []
@@ -552,6 +643,8 @@ def check_repository(root: Path, github_event: str | None = None) -> list[str]:
                     continue
                 resolved = posixpath.normpath(posixpath.join(rel_dir, parsed.path))
                 target_path = root / resolved
+                if any(resolved == d or resolved.startswith(d + "/") for d in GENERATED_DOC_DIRS):
+                    continue
                 if not target_path.exists():
                     errors.append(
                         f"Broken local link in {md_path.relative_to(root)}:{lineno} -> {target}"
@@ -603,17 +696,22 @@ def check_repository(root: Path, github_event: str | None = None) -> list[str]:
                     errors.append(
                         f"{rel}:{lineno} container image {img!r} must pin a @sha256 digest (not :latest)."
                     )
-        for forbidden_token, reason in (
-            ("pull_request_target", "pull_request_target is forbidden"),
-            ("pages: write", "GitHub Pages write permission is forbidden while private"),
-            ("id-token: write", "OIDC id-token write is forbidden while private"),
-            ("actions/deploy-pages", "deploy-pages is forbidden while private"),
-            ("actions/upload-pages-artifact", "upload-pages-artifact is forbidden while private"),
-            ("publish-pr-previews", "Pages preview deployment is forbidden while private"),
-            ("mode: release", "manual release mode is forbidden while private"),
-        ):
-            if forbidden_token in text:
-                errors.append(f"{rel} contains {forbidden_token!r}: {reason}.")
+        if "pull_request_target" in text:
+            errors.append(f"{rel} contains 'pull_request_target': pull_request_target is forbidden.")
+        code = "\n".join(_strip_yaml_comment(line) for line in text.splitlines())
+        if rel != PAGES_DEPLOYER:
+            for token in PAGES_DEPLOY_TOKENS:
+                if token in code:
+                    errors.append(
+                        f"{rel} contains {token!r}: only {PAGES_DEPLOYER} may build or deploy the published site."
+                    )
+            if rel not in PAGES_CALLERS:
+                for token in PAGES_PERMISSION_TOKENS:
+                    if token in code:
+                        errors.append(
+                            f"{rel} contains {token!r}: only {PAGES_DEPLOYER} and its callers "
+                            f"{list(PAGES_CALLERS)} may hold Pages deployment permissions."
+                        )
 
     verify_wf = workflows_dir / "verify.yml"
     if not verify_wf.is_file():
@@ -633,8 +731,13 @@ def check_repository(root: Path, github_event: str | None = None) -> list[str]:
                 errors.append(
                     ".github/workflows/verify.yml verification-gate must be named 'Repository verification gate'."
                 )
-            if not re.search(r"^\s{4}if:\s*always\(\)\s*$", gate, re.M):
-                errors.append(".github/workflows/verify.yml verification-gate must use if: always().")
+            if not re.search(
+                r"^\s{4}if:\s*always\(\)\s*&&\s*github\.event\.action\s*!=\s*'closed'\s*$", gate, re.M
+            ):
+                errors.append(
+                    ".github/workflows/verify.yml verification-gate must use "
+                    f"if: always() && {CLOSED_SKIP}."
+                )
             needs_match = re.search(r"^\s{4}needs:\s*\[([^\]]+)\]", gate, re.M)
             other_jobs = sorted(j for j in jobs if j != "verification-gate")
             if not needs_match:
@@ -704,6 +807,7 @@ def check_repository(root: Path, github_event: str | None = None) -> list[str]:
         if "build-manual@" not in mtext or not re.search(r"^\s{10}mode:\s*preview\s*$", mtext, re.M):
             errors.append(".github/workflows/manual.yml must invoke build-manual in mode: preview.")
 
+    errors.extend(check_pages_workflows(root))
     errors.extend(check_matrix(root))
     errors.extend(check_candidate(root, github_event))
     errors.extend(check_last_passing(root))

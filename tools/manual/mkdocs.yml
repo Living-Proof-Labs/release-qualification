@@ -31,6 +31,7 @@ nav:
   - Guides:
       - Repository overview: overview.md
       - Qualification matrix: docs/qualification-matrix.md
+      - Qualification report history: docs/qualification-history.md
       - Working agreement: AGENTS.md
   - Reference:
       - Tasks: tasks.md
