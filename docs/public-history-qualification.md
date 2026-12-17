@@ -44,10 +44,13 @@ function's signature differs. Change the pin and review the hook together.
 
 A separate Results primitive: when a caller loads an explicit list of artifact
 IDs, it receives only the selected snapshots and rejects a mismatched manifest
-hash. [`tools/public_history.py`](../tools/public_history.py) saves the four
-fixtures as real Actions artifacts, assembles only the two approved ones by
-artifact ID, run UUID and manifest SHA-256, and checks that the unapproved run
-and its evidence are absent from the bundle. This does not define History
+hash. The workflow saves the four fixtures as real Actions artifacts, then one
+command, `python tools/public_history.py qualify-exact`, does the rest: it
+assembles only the two approved runs by artifact ID, run UUID and manifest
+SHA-256, runs a negative control with a wrong hash that must be rejected without
+writing output, and asserts that the bundle's index, evidence and archive
+listing hold the approved runs and none of the unapproved run or its evidence.
+The workflow holds no test logic of its own. This does not define History
 membership and does not require a publication-only artifact prefix.
 
 ## Running it
