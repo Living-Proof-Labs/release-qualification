@@ -9,7 +9,12 @@ import subprocess
 import tempfile
 from uuid import UUID
 
-from livingproof_results import RunWriter, save_run
+
+def save_run(*args, **kwargs):
+    # Imported on use so the validation helpers load in a venv without the released packages.
+    from livingproof_results import save_run as released_save_run
+
+    return released_save_run(*args, **kwargs)
 
 
 def call(*args):
@@ -22,6 +27,8 @@ def identity(path):
 
 
 def fixture(root, outputs):
+    from livingproof_results import RunWriter
+
     root.mkdir(parents=True, exist_ok=False)
     for name in ("published-a", "pr-only", "main-no-publish", "published-d"):
         writer = RunWriter(root / (name + "-run"))

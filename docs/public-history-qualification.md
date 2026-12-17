@@ -2,26 +2,63 @@
 
 # Qualify public report History
 
+This page describes a qualification of how the released Results tools choose
+which runs appear in a published report History. It qualifies the customer
+template's `verify-and-report.yml` selection; it does not run the real
+template workflow, change the template, or publish anything.
+
+The published history of this repository's own Qualify runs, at
+[Qualification report history](qualification-history.md), is built by
+[`tools/manual/prepare_reports.py`](../tools/manual/prepare_reports.py) with
+the same loader and the same rules, so this check also guards what that page
+shows.
+
+## Workflow History selection
+
 Report History loads recent saved Results from the default branch of the
 verification workflow. A push or dispatch that saves Results is eligible
-whether or not it publishes Pages. The publish input controls deployment,
-not membership. Pull-request runs stay out by default.
+whether or not it publishes Pages: the publish input controls deployment, not
+membership. Pull request runs stay out by default.
 
-The workflow-history fixture exercises the released Results GitHub Actions
-4.4.0 loader with the same workflow filename and Results prefix that Report
-Action infers for the template, `verify-and-report.yml` and
-`livingproof-results-`. All fixtures use the standard artifact names.
-Two main mock runs (A and D) model publish opt-in, C models a main save
-without publication, and B models a pull request targeting main. History
-contains exactly A, C and D, and their original evidence and manifests
-match byte for byte. An explicit limit of 20 demonstrates multiple history
-entries; a control using the default limit of one shows only one. A separate
-control shows the pull request becomes eligible only with PR opt-in.
+[`tools/workflow_history.py`](../tools/workflow_history.py) exercises the
+released Results GitHub Actions loader (`livingproof-results-github-actions`
+`4.6.0`, with `livingproof-results` `4.5.0` and `livingproof-reporter`
+`5.7.0`) with the workflow filename and Results prefix that Report Action
+infers for the template, `verify-and-report.yml` and
+`livingproof-results-`. All fixtures use the standard artifact names. Two main
+mock runs (A and D) model publish opt-in, C models a main save without
+publication, and B models a pull request targeting main. History contains
+exactly A, C and D, and their original evidence and manifests match byte for
+byte. An explicit limit of 20 shows several history entries; a control with the
+default limit of one shows only one. A separate control shows that the pull
+request becomes eligible only with PR opt-in.
 
-The other fixture checks a separate Results primitive: when a caller loads
-an explicit list of artifact IDs, it receives only the selected snapshots
-and rejects a mismatched manifest hash. That proof does not define History
-membership or require a publication-only artifact prefix.
+The GitHub metadata and archives are synthetic, so the check needs no network
+or token. To inject them it imports
+`livingproof_results_github_actions.adapter.load_workflow_artifact`, an
+internal function that is not a public interface. The script is pinned to
+`4.6.0` and fails loudly before it runs if the installed version or the
+function's signature differs. Change the pin and review the hook together.
 
-This workflow models the events with synthetic fixtures. It does not run or
-deploy the real customer workflow, change the template, or add any store.
+## Exact-ID selection
+
+A separate Results primitive: when a caller loads an explicit list of artifact
+IDs, it receives only the selected snapshots and rejects a mismatched manifest
+hash. [`tools/public_history.py`](../tools/public_history.py) saves the four
+fixtures as real Actions artifacts, assembles only the two approved ones by
+artifact ID, run UUID and manifest SHA-256, and checks that the unapproved run
+and its evidence are absent from the bundle. This does not define History
+membership and does not require a publication-only artifact prefix.
+
+## Running it
+
+- **Hosted:** the `Qualify public History selection` workflow runs on pull
+  requests that change these files, in the merge queue, and on demand. It is
+  informational and outside the required gate. It uses no Pages permission and
+  deploys nothing; the retained artifact is the synthetic bundle only.
+- **Locally:** `task public-history:qualify` runs the selection check with the
+  pinned released packages and no network. The exact-ID check needs real
+  Actions artifacts, so only the hosted workflow runs it.
+- **Unit tests:** `task test` covers the input validation, identity checks,
+  failure paths and the loud drift failure of the internal hook, with the
+  external calls mocked, in an environment without the released packages.

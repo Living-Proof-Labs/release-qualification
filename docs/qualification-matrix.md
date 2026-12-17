@@ -165,7 +165,9 @@ never changed, and a red run records nothing and blocks nothing; the previous
 last passing set stays in place.
 
 The recorded set and the recent Qualify results on `main` are published in the
-[qualification report history](qualification-history.md).
+[qualification report history](qualification-history.md). How the released tools
+select those runs is qualified separately in
+[Qualify public report History](public-history-qualification.md).
 
 ## Known gaps upstream
 

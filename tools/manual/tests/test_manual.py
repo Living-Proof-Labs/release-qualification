@@ -19,6 +19,7 @@ REQUIRED_PAGES = (
     "tasks.html",
     "docs/contribute.html",
     "docs/qualification-history.html",
+    "docs/public-history-qualification.html",
     "docs/release-guidelines.html",
     "docs/reports/index.html",
     "version.html",
@@ -43,6 +44,10 @@ def test_required_pages_and_metadata_exist() -> None:
 def test_report_history_is_published_and_linked() -> None:
     history_page = (HTML / "docs/qualification-history.html").read_text(encoding="utf-8")
     assert 'href="reports/index.html"' in history_page
+    assert 'href="public-history-qualification.html"' in history_page
+    for page in ("qualification-matrix", "contribute"):
+        text = (HTML / f"docs/{page}.html").read_text(encoding="utf-8")
+        assert 'href="public-history-qualification.html"' in text, page
     index_page = (HTML / "index.html").read_text(encoding="utf-8")
     assert 'href="docs/reports/index.html"' in index_page
     summary = (HTML / "docs/reports/index.html").read_text(encoding="utf-8")

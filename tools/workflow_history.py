@@ -1,14 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise released workflow History against synthetic GitHub metadata and ZIPs."""
+"""Exercise released workflow History against synthetic GitHub metadata and ZIPs.
+
+Qualifies which saved runs the released Results GitHub Actions loader puts in a
+workflow History for the customer template's verify-and-report.yml: every saved
+default-branch run, including one that saved without publishing, and no pull
+request run unless PR opt-in is requested. The GitHub metadata and archives are
+synthetic, so no network or credential is used.
+
+Internal hook, pinned. Public callers only get the CLI, which cannot take
+synthetic metadata. This script therefore imports
+livingproof_results_github_actions.adapter.load_workflow_artifact, an internal
+function, to inject json_fetcher and zip_fetcher. It is pinned to
+livingproof-results-github-actions 4.6.0 (the pin in
+.github/workflows/qualify-public-history.yml and tools/manual/requirements.in),
+and require_adapter() fails loudly, before anything runs, if the installed version
+or the function's signature drifts. Update the pin and this check together.
+"""
+from importlib.metadata import version
+import inspect
 from io import BytesIO
 import json
 from pathlib import Path
 import sys
 from zipfile import ZipFile
 
-from livingproof_results_github_actions.adapter import load_workflow_artifact
-
 from public_history import call, fixture
+
+ADAPTER_VERSION = "4.6.0"
+ADAPTER_PARAMETERS = (
+    "owner", "repo", "workflow", "output_dir", "token",
+    "name_prefix", "limit", "include_pull_requests", "json_fetcher", "zip_fetcher",
+)
 
 OWNER = "Living-Proof-Labs"
 REPO = "release-qualification"
@@ -17,6 +39,25 @@ SAVE_PREFIX = "livingproof-results-"
 LIMIT = 20
 TOKEN = "synthetic-fixture-token"
 REPO_PATH = f"https://api.github.com/repos/{OWNER}/{REPO}"
+
+
+def require_adapter():
+    """Return the internal loader, or fail loudly if it is not the pinned release."""
+    installed = version("livingproof-results-github-actions")
+    if installed != ADAPTER_VERSION:
+        raise RuntimeError(
+            f"livingproof-results-github-actions {installed} is installed, but this check is "
+            f"pinned to {ADAPTER_VERSION}; update the pin and review the internal hook together"
+        )
+    from livingproof_results_github_actions.adapter import load_workflow_artifact
+
+    parameters = tuple(inspect.signature(load_workflow_artifact).parameters)
+    if parameters != ADAPTER_PARAMETERS:
+        raise RuntimeError(
+            f"load_workflow_artifact signature drifted: expected {ADAPTER_PARAMETERS}, "
+            f"found {parameters}"
+        )
+    return load_workflow_artifact
 
 
 def zip_store(store):
@@ -44,6 +85,7 @@ def require_membership(results, runs):
 
 
 def qualify(root):
+    load_workflow_artifact = require_adapter()
     fixtures = root / "fixtures"
     root.mkdir(parents=True)
     fixture(fixtures, root / "fixture-identities.txt")

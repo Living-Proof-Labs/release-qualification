@@ -25,6 +25,9 @@ task manual:verify
 With `GH_TOKEN` set it loads the live Qualify results; without one it writes a
 placeholder, so the build still works offline.
 
+`task public-history:qualify` runs the report History selection check against the
+released Results tools; see [Qualify public report History](public-history-qualification.md).
+
 The `Tasks` reference page is generated from `Taskfile.yml` at manual build
 time; edit `Taskfile.yml` or the source Markdown files rather than editing
 generated HTML.

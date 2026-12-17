@@ -32,11 +32,11 @@ nav:
       - Repository overview: overview.md
       - Qualification matrix: docs/qualification-matrix.md
       - Qualification report history: docs/qualification-history.md
+      - Public report History qualification: docs/public-history-qualification.md
       - Release guidelines: docs/release-guidelines.md
       - Working agreement: AGENTS.md
   - Reference:
       - Tasks: tasks.md
-      - Public report History qualification: docs/public-history-qualification.md
   - Contribute: docs/contribute.md
   - Version and source: version.md
   - License: LICENSE.md

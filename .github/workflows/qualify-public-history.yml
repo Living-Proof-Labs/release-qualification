@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Qualify public History selection
 
+# Qualifies how the released Results tools select report History runs for the
+# customer template's verify-and-report.yml (see docs/public-history-qualification.md).
+# Informational: it is not part of the Repository verification gate. It runs on pull
+# requests that change the check, on demand, and in the merge queue.
 on:
   pull_request:
     paths:
@@ -8,29 +12,46 @@ on:
       - tools/public_history.py
       - tools/workflow_history.py
       - docs/public-history-qualification.md
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
 
 permissions:
   contents: read
   actions: read
 
+env:
+  # The released tools under qualification; keep in step with tools/manual/requirements.in.
+  RESULTS_VERSION: '4.5.0'
+  RESULTS_GITHUB_ACTIONS_VERSION: '4.6.0'
+  REPORTER_VERSION: '5.7.0'
+
+concurrency:
+  group: qualify-public-history-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   qualify-public-history:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Fork pull requests get no artifact or token access; every other event is in this repository.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: false
       - name: Generate four mock Results stores
         id: fixture
         run: |
-          uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
+          uv run --no-project --python 3.12 --with "livingproof-results==$RESULTS_VERSION" \
             python tools/public_history.py fixture "$RUNNER_TEMP/publication-fixtures" "$GITHUB_OUTPUT"
       - name: Save published-a
         id: save-0
-        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
         with:
           source: ${{ runner.temp }}/publication-fixtures/published-a
           run-id: ${{ steps.fixture.outputs['published-a-run'] }}
@@ -38,7 +59,7 @@ jobs:
           retention-days: 7
       - name: Save pr-only
         id: save-1
-        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
         with:
           source: ${{ runner.temp }}/publication-fixtures/pr-only
           run-id: ${{ steps.fixture.outputs['pr-only-run'] }}
@@ -46,7 +67,7 @@ jobs:
           retention-days: 7
       - name: Save main-no-publish
         id: save-2
-        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
         with:
           source: ${{ runner.temp }}/publication-fixtures/main-no-publish
           run-id: ${{ steps.fixture.outputs['main-no-publish-run'] }}
@@ -54,7 +75,7 @@ jobs:
           retention-days: 7
       - name: Save published-d
         id: save-3
-        uses: Living-Proof-Labs/livingproof-results-github-actions@a650ced9df35df91dadeee1f160346d73f5109de # v4.5.0
+        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
         with:
           source: ${{ runner.temp }}/publication-fixtures/published-d
           run-id: ${{ steps.fixture.outputs['published-d-run'] }}
@@ -75,13 +96,13 @@ jobs:
                 --argjson d "$D_ARTIFACT" --arg id_d "$D_RUN" --arg sha_d "$D_SHA" \
             '[{artifact_id:$a,run_id:$id_a,manifest_sha256:$sha_a},
               {artifact_id:$d,run_id:$id_d,manifest_sha256:$sha_d}]' > "$RUNNER_TEMP/approved.json"
-          uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
-            --with livingproof-results-github-actions==4.5.0 --with livingproof-reporter==5.5.1 \
+          uv run --no-project --python 3.12 --with "livingproof-results==$RESULTS_VERSION" \
+            --with "livingproof-results-github-actions==$RESULTS_GITHUB_ACTIONS_VERSION" --with "livingproof-reporter==$REPORTER_VERSION" \
             python tools/public_history.py assemble "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/approved.json" "$RUNNER_TEMP/public-history"
           jq '.[0].manifest_sha256 = ("0" * 64)' "$RUNNER_TEMP/approved.json" > "$RUNNER_TEMP/mismatched.json"
-          if uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
-            --with livingproof-results-github-actions==4.5.0 --with livingproof-reporter==5.5.1 \
+          if uv run --no-project --python 3.12 --with "livingproof-results==$RESULTS_VERSION" \
+            --with "livingproof-results-github-actions==$RESULTS_GITHUB_ACTIONS_VERSION" --with "livingproof-reporter==$REPORTER_VERSION" \
             python tools/public_history.py assemble "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/mismatched.json" "$RUNNER_TEMP/unapproved-history" \
             > "$RUNNER_TEMP/mismatched.log" 2>&1; then
@@ -114,11 +135,11 @@ jobs:
           fi
       - name: Qualify default-branch workflow History with released tools
         run: |
-          uv run --no-project --python 3.12 --with livingproof-results==4.4.0 \
-            --with livingproof-results-github-actions==4.4.0 --with livingproof-reporter==5.5.1 \
+          uv run --no-project --python 3.12 --with "livingproof-results==$RESULTS_VERSION" \
+            --with "livingproof-results-github-actions==$RESULTS_GITHUB_ACTIONS_VERSION" --with "livingproof-reporter==$REPORTER_VERSION" \
             python tools/workflow_history.py "$RUNNER_TEMP/workflow-history-fixture"
       - name: Retain the synthetic qualification artifact only
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qualified-public-history-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
