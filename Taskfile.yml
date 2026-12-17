@@ -39,8 +39,9 @@ tasks:
       - uv pip sync --python .venv-docs/bin/python --require-hashes tools/manual/requirements.lock
 
   manual:build:
-    desc: Build the repository manual
+    desc: Build the repository manual, including the qualification report history (live with GH_TOKEN, placeholder without)
     cmds:
+      - .venv-docs/bin/python tools/manual/prepare_reports.py
       - .venv-docs/bin/python tools/manual/build.py
 
   manual:verify:
