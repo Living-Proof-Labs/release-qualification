@@ -1,0 +1,99 @@
+{
+  "format": "release-qualification-last-passing/1",
+  "commit": "682d33d4c98b082ecde773fa97e0add51df862bc",
+  "run": {
+    "id": "50006281429",
+    "url": "https://github.com/Living-Proof-Labs/release-qualification/actions/runs/50006281429"
+  },
+  "image": {
+    "ref": "ghcr.io/living-proof-labs/livingproof:17.0.21@sha256:7787813c17ec4062c6ebb117f9f6ca73181bdbed33e70c65f3c60effdc55cb60",
+    "digest": "sha256:7787813c17ec4062c6ebb117f9f6ca73181bdbed33e70c65f3c60effdc55cb60"
+  },
+  "verifier_version": "20.8.0",
+  "packages": [
+    "livingproof-evaluator-run=3.1.9",
+    "livingproof-evaluator-scenario=2.2.5"
+  ],
+  "actions": [
+    {
+      "action": "Living-Proof-Labs/livingproof-results-github-actions",
+      "sha": "90b53c406f61c4e21c07bdf0191dea0299a66e5f",
+      "tag": "v4.6.0"
+    },
+    {
+      "action": "Living-Proof-Labs/report-action",
+      "sha": "a0260bd1b2977a5639f75582ba8594446ef95575",
+      "tag": "v1.10.0"
+    },
+    {
+      "action": "Living-Proof-Labs/verify-action",
+      "sha": "fe40ac39bf38c1ab60ef175bed74a685cbc557b9",
+      "tag": "v1.7.1"
+    },
+    {
+      "action": "actions/checkout",
+      "sha": "11d5960a326750d5838078e36cf38b85af677262",
+      "tag": "v4.4.0"
+    },
+    {
+      "action": "actions/checkout",
+      "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "tag": "v7.0.1"
+    },
+    {
+      "action": "actions/download-artifact",
+      "sha": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+      "tag": "v8.0.2"
+    },
+    {
+      "action": "actions/upload-artifact",
+      "sha": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "tag": "v7.0.2"
+    }
+  ],
+  "combinations": [
+    {
+      "id": "mock-mock",
+      "robot": "mock",
+      "sim": "mock",
+      "scenario": "none",
+      "config": "qualification/configs/mock-mock.json",
+      "run_id": "01a28307-d921-7318-907d-1b117b2ceed0",
+      "verdict": "PASS",
+      "verifier_version": "20.8.0",
+      "config_sha256": "a43a2cbeea620806bb470ca143fa55af277042d27c4c44088ded20375e772edd",
+      "simulator_version": "5.1.11",
+      "evaluators": [
+        {
+          "id": "mock-evaluator-pass",
+          "version": "0.0.0",
+          "verdict": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "g1-mujoco-walk-hallway",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway",
+      "config": "qualification/configs/g1-mujoco-walk-hallway.json",
+      "run_id": "01a2830a-6b73-7edc-9a25-3cbffda15e3a",
+      "verdict": "PASS",
+      "verifier_version": "20.8.0",
+      "config_sha256": "557c7f43b40374cbe4146a3d4505d557271cf1f2a3af7285547698e2dcc84e35",
+      "simulator_version": "9.3.7",
+      "evaluators": [
+        {
+          "id": "livingproof-run-integrity",
+          "version": "3.1.9",
+          "verdict": "PASS"
+        },
+        {
+          "id": "livingproof-scenario",
+          "version": "2.2.5",
+          "verdict": "PASS"
+        }
+      ]
+    }
+  ]
+}
