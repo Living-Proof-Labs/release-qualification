@@ -172,7 +172,7 @@ jobs:
           PYTHON
       - name: Save verification results artifact
         id: results
-        uses: Living-Proof-Labs/livingproof-results-github-actions@90b53c406f61c4e21c07bdf0191dea0299a66e5f # v4.6.0
+        uses: Living-Proof-Labs/livingproof-results-github-actions@cd33420b6a7a08949906d3dc4244da6d584e1157 # v4.6.2
         with:
           source: ${{ runner.temp }}/smoke-results
           run-id: ${{ steps.verify.outputs.run_id }}
