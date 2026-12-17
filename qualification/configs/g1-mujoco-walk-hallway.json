@@ -2,8 +2,8 @@
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
     "name": "g1-mujoco-walk-hallway",
-    "robot": "unitree-g1@5.0.12",
-    "sim": "mujoco@9.3.7",
+    "robot": "unitree-g1@5.0.15",
+    "sim": "mujoco@9.3.12",
     "configuration": "playground",
     "scenario": "walk-hallway@0.2.0",
     "world": {
@@ -14,11 +14,11 @@
   "evaluators": [
     {
       "package": "livingproof-evaluator-run",
-      "version": "3.1.14"
+      "version": "3.1.22"
     },
     {
       "package": "livingproof-evaluator-scenario",
-      "version": "2.2.7"
+      "version": "2.2.10"
     }
   ]
 }
