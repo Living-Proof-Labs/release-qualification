@@ -48,10 +48,36 @@ class QualificationMatrixTests(unittest.TestCase):
     def test_checked_in_matrix_passes(self) -> None:
         self.assertEqual(repo_check.check_matrix(ROOT), [])
 
-    def test_checked_in_matrix_has_mock_and_first_real_slice(self) -> None:
+    def test_checked_in_matrix_has_mock_and_the_hallway_slices(self) -> None:
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         ids = [combo["id"] for combo in matrix["combinations"]]
-        self.assertEqual(ids, ["mock-mock", "g1-mujoco-walk-hallway"])
+        self.assertEqual(
+            ids,
+            ["mock-mock", "g1-mujoco-walk-hallway", "go1-mujoco-walk-hallway", "t1-mujoco-walk-hallway"],
+        )
+
+    def test_go1_and_t1_run_from_the_image_with_the_robot_repositories_trial(self) -> None:
+        matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
+        self.assertFalse(
+            [e for e in matrix["exclusions"] if e["robot"] in ("unitree-go1", "booster-t1") and e["sim"] == "*"],
+            "Go1 and T1 are in the released image; no exclusion may drop them wholesale.",
+        )
+        for combo in matrix["combinations"]:
+            self.assertNotIn("packages", combo)
+        g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
+        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.18"),
+                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.16")):
+            config = json.loads((ROOT / f"qualification/configs/{combo_id}.json").read_text(encoding="utf-8"))
+            trial = config["trial"]
+            self.assertEqual(trial["robot"], robot)
+            self.assertEqual(trial["configuration"], "playground")
+            self.assertEqual(trial["scenario"], "walk-hallway@0.2.0")
+            self.assertEqual(trial["world"], {"id": "hallway-open", "version": "0.2.0"})
+            self.assertEqual(trial["duration_s"], 27)
+            self.assertEqual(trial["command"], {"velocity_command": [0.5, 0, 0]})
+            # Same image, so the same simulator and evaluator versions as the G1 slice.
+            self.assertEqual(trial["sim"], g1["trial"]["sim"])
+            self.assertEqual(config["evaluators"], g1["evaluators"])
 
     def test_rejects_missing_matrix(self) -> None:
         (self.root / MATRIX).unlink()
