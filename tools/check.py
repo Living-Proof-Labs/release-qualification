@@ -123,6 +123,113 @@ def _reference_id(reference: object) -> str | None:
     return name if name and version else None
 
 
+QUALIFY_ALLOWED_TRIGGERS = ("workflow_dispatch", "pull_request")
+QUALIFY_REQUIRED_PATHS = (".github/workflows/qualify.yml", "qualification/")
+_ON_LINE_RE = re.compile(r"^(?:on|\"on\"|'on'):\s*(.*)$")
+_KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_-]+):\s*(.*)$")
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _flow_items(value: str) -> list[str]:
+    inner = value.strip()[1:-1]
+    return [item.strip().strip("'\"") for item in inner.split(",") if item.strip()]
+
+
+def workflow_triggers(text: str) -> tuple[dict[str, list[str] | None], str | None]:
+    """Parse a workflow's top-level on: block into {event: paths filter or None}.
+
+    Reads the scalar, flow list and block mapping forms. The workflow files here
+    are plain YAML, and check.py stays standard library only so it runs anywhere.
+    """
+    lines = [_strip_yaml_comment(line).rstrip() for line in text.splitlines()]
+    start = next((i for i, line in enumerate(lines) if _ON_LINE_RE.match(line)), None)
+    if start is None:
+        return {}, "has no top-level on: block"
+    inline = _ON_LINE_RE.match(lines[start])[1].strip()  # type: ignore[index]
+    if inline.startswith("{"):
+        return {}, "writes on: as a flow mapping; use a block mapping so the triggers can be checked"
+    if inline.startswith("["):
+        return {name: None for name in _flow_items(inline)}, None
+    if inline:
+        return {inline.strip("'\""): None}, None
+    block: list[str] = []
+    for line in lines[start + 1 :]:
+        if line and _indent(line) == 0:
+            break
+        if line:
+            block.append(line)
+    if not block:
+        return {}, "has an empty on: block"
+    base = _indent(block[0])
+    triggers: dict[str, list[str] | None] = {}
+    index = 0
+    while index < len(block):
+        line = block[index]
+        match = _KEY_LINE_RE.match(line.strip()) if _indent(line) == base else None
+        index += 1
+        if not match:
+            continue
+        event, rest = match[1], match[2].strip()
+        children: list[str] = []
+        while index < len(block) and _indent(block[index]) > base:
+            children.append(block[index])
+            index += 1
+        paths: list[str] | None = None
+        if rest.startswith("["):
+            triggers[event] = None
+            continue
+        for child_index, child in enumerate(children):
+            key = _KEY_LINE_RE.match(child.strip())
+            if not key or key[1] != "paths":
+                continue
+            if key[2].strip().startswith("["):
+                paths = _flow_items(key[2])
+                break
+            paths = []
+            for item in children[child_index + 1 :]:
+                if item.strip().startswith("- "):
+                    paths.append(item.strip()[2:].strip().strip("'\""))
+                elif _indent(item) <= _indent(child):
+                    break
+            break
+        triggers[event] = paths
+    return triggers, None
+
+
+def check_qualify_triggers(text: str) -> list[str]:
+    """Qualify runs only on demand and on pull requests that change its stack."""
+    name = QUALIFY_WORKFLOW
+    triggers, problem = workflow_triggers(text)
+    if problem:
+        return [f"{name} {problem}."]
+    errors: list[str] = []
+    for event in triggers:
+        if event not in QUALIFY_ALLOWED_TRIGGERS:
+            errors.append(
+                f"{name} must not trigger on {event}; qualification runs on demand (workflow_dispatch) "
+                "and on batch-update pull requests (pull_request) only."
+            )
+    if "workflow_dispatch" not in triggers:
+        errors.append(f"{name} must run on demand (workflow_dispatch).")
+    if "pull_request" not in triggers:
+        errors.append(f"{name} must run on pull_request, with a paths filter for the workflow and qualification/.")
+    else:
+        paths = triggers["pull_request"]
+        if not paths:
+            errors.append(
+                f"{name} pull_request must have a paths filter so ordinary changes don't run qualification; "
+                f"list {list(QUALIFY_REQUIRED_PATHS)}."
+            )
+        else:
+            for required in QUALIFY_REQUIRED_PATHS:
+                if not any(path == required.rstrip("/") or path.startswith(required) for path in paths):
+                    errors.append(f"{name} pull_request paths must cover {required!r}; found {paths}.")
+    return errors
+
+
 def check_matrix(root: Path) -> list[str]:
     """Check the qualification matrix and the verifier config each combination names."""
     errors: list[str] = []
@@ -226,13 +333,7 @@ def check_matrix(root: Path) -> list[str]:
         errors.append(f"Missing {QUALIFY_WORKFLOW}, which runs the matrix on demand.")
     else:
         text = workflow.read_text(encoding="utf-8")
-        if "workflow_dispatch:" not in text:
-            errors.append(f"{QUALIFY_WORKFLOW} must run on demand (workflow_dispatch).")
-        for trigger in ("merge_group:", "push:", "schedule:"):
-            if trigger in text:
-                errors.append(
-                    f"{QUALIFY_WORKFLOW} must not trigger on {trigger.rstrip(':')}; qualification runs on demand and on batch-update pull requests only."
-                )
+        errors.extend(check_qualify_triggers(text))
         for command in ("tools/qualify.py plan", "tools/qualify.py evidence", "tools/qualify.py record"):
             if command not in text:
                 errors.append(f"{QUALIFY_WORKFLOW} must call {command!r}; the decisions live in tested code.")

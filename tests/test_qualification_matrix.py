@@ -155,6 +155,84 @@ class QualificationMatrixTests(unittest.TestCase):
         workflow.write_text(workflow.read_text(encoding="utf-8").replace("workflow_dispatch:", "workflow_call:"), encoding="utf-8")
         self._assert_error("must run on demand (workflow_dispatch)")
 
+    def _set_workflow_on(self, replacement: str) -> None:
+        workflow = self.root / ".github/workflows/qualify.yml"
+        text = workflow.read_text(encoding="utf-8")
+        start = text.index("\non:") + 1
+        end = text.index("\npermissions:")
+        workflow.write_text(text[:start] + replacement + text[end:], encoding="utf-8")
+
+    def test_checked_in_triggers_parse_as_dispatch_and_filtered_pull_request(self) -> None:
+        text = (ROOT / ".github/workflows/qualify.yml").read_text(encoding="utf-8")
+        triggers, problem = repo_check.workflow_triggers(text)
+        self.assertIsNone(problem)
+        self.assertEqual(
+            triggers,
+            {
+                "workflow_dispatch": None,
+                "pull_request": [".github/workflows/qualify.yml", "qualification/**"],
+            },
+        )
+
+    def test_rejects_flow_list_with_push(self) -> None:
+        self._set_workflow_on("on: [push, workflow_dispatch]\n")
+        self._assert_error("must not trigger on push")
+        self._assert_error("must run on pull_request")
+
+    def test_rejects_scalar_trigger(self) -> None:
+        self._set_workflow_on("on: push\n")
+        self._assert_error("must not trigger on push")
+        self._assert_error("must run on demand (workflow_dispatch)")
+
+    def test_rejects_other_events_in_a_block_mapping(self) -> None:
+        for event in ("schedule", "merge_group", "pull_request_target", "push", "workflow_run", "release"):
+            with self.subTest(event=event):
+                self._set_workflow_on(
+                    "on:\n  workflow_dispatch:\n  pull_request:\n    paths:\n"
+                    "      - .github/workflows/qualify.yml\n      - qualification/**\n"
+                    f"  {event}:\n    branches: [main]\n"
+                )
+                self._assert_error(f"must not trigger on {event}")
+
+    def test_rejects_pull_request_without_paths_filter(self) -> None:
+        self._set_workflow_on("on:\n  workflow_dispatch:\n  pull_request:\n")
+        self._assert_error("pull_request must have a paths filter")
+        self._set_workflow_on("on:\n  workflow_dispatch:\n  pull_request:\n    types: [opened]\n")
+        self._assert_error("pull_request must have a paths filter")
+        self._set_workflow_on("on:\n  workflow_dispatch:\n  pull_request: {}\n")
+        self._assert_error("pull_request must have a paths filter")
+
+    def test_rejects_paths_that_miss_the_workflow_or_the_matrix(self) -> None:
+        self._set_workflow_on(
+            "on:\n  workflow_dispatch:\n  pull_request:\n    paths:\n      - qualification/**\n"
+        )
+        self._assert_error("must cover '.github/workflows/qualify.yml'")
+        self._set_workflow_on(
+            "on:\n  workflow_dispatch:\n  pull_request:\n    paths:\n      - .github/workflows/qualify.yml\n"
+        )
+        self._assert_error("must cover 'qualification/'")
+
+    def test_accepts_flow_list_paths(self) -> None:
+        self._set_workflow_on(
+            "on:\n  workflow_dispatch:\n  pull_request:\n"
+            "    paths: ['.github/workflows/qualify.yml', 'qualification/**']\n"
+        )
+        errors = repo_check.check_matrix(self.root)
+        self.assertEqual([e for e in errors if "qualify.yml" in e and "trigger" in e.lower()], [])
+
+    def test_rejects_flow_mapping_and_missing_on_block(self) -> None:
+        self._set_workflow_on("on: {workflow_dispatch: {}, push: {}}\n")
+        self._assert_error("flow mapping")
+        self._set_workflow_on("triggers:\n  workflow_dispatch:\n")
+        self._assert_error("has no top-level on: block")
+
+    def test_comments_do_not_hide_or_add_triggers(self) -> None:
+        self._set_workflow_on(
+            "on:\n  workflow_dispatch:\n  # push:\n  pull_request:  # paths below\n    paths:\n"
+            "      - .github/workflows/qualify.yml\n      - qualification/**\n"
+        )
+        self.assertEqual([e for e in repo_check.check_matrix(self.root) if "trigger" in e.lower()], [])
+
     def test_rejects_qualify_workflow_with_fail_fast(self) -> None:
         workflow = self.root / ".github/workflows/qualify.yml"
         workflow.write_text(workflow.read_text(encoding="utf-8").replace("fail-fast: false", "fail-fast: true"), encoding="utf-8")
