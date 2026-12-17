@@ -52,7 +52,7 @@ def parse_spec(spec: str) -> tuple[str, str]:
     if not equals or not NAME_RE.match(name) or not VERSION_RE.match(version):
         raise QualifyError(
             f"Package spec {spec!r} must be NAME=VERSION with an exact version, "
-            "for example livingproof-evaluator-run=3.1.9."
+            "for example livingproof-evaluator-run=3.1.14."
         )
     return name, version
 
@@ -330,12 +330,21 @@ def build_record(root: Path, evidence: list[dict], workflow_text: str, runtime: 
             "evaluators": run["evaluators"],
         }})
     first = next(iter(by_id.values()))["requested"]
+    # The version the runs report is the truth; a requested override must match it.
+    run_versions = {item["run"]["verifier_version"] for item in by_id.values()}
+    if len(run_versions) != 1:
+        raise QualifyError(f"Combinations ran with different verifier versions: {sorted(map(str, run_versions))}.")
+    verifier_version = run_versions.pop()
+    if first["verifier_version"] and first["verifier_version"] != verifier_version:
+        raise QualifyError(
+            f"Verifier override {first['verifier_version']} was requested, but the runs report {verifier_version}."
+        )
     record = {
         "format": RECORD_FORMAT,
         "commit": commit,
         "run": {"id": run_id, "url": run_url},
         "image": {"ref": runtime, "digest": image[1]},
-        "verifier_version": first["verifier_version"],
+        "verifier_version": verifier_version,
         "packages": first["packages"],
         "actions": action_pins(workflow_text),
         "combinations": combinations,
@@ -366,8 +375,8 @@ def validate_record(record: object) -> list[str]:
     ref_match = IMAGE_REF_RE.match(image.get("ref", "")) if isinstance(image, dict) and isinstance(image.get("ref"), str) else None
     if not ref_match or image.get("digest") != ref_match[1]:
         errors.append(f"{where} image must give a digest-pinned ref and the same digest.")
-    if not isinstance(record.get("verifier_version"), str):
-        errors.append(f"{where} verifier_version must be a string (empty means the image's version).")
+    if not isinstance(record.get("verifier_version"), str) or not VERSION_RE.match(record["verifier_version"]):
+        errors.append(f"{where} verifier_version must be the exact verifier version the runs report.")
     packages = record.get("packages")
     if not isinstance(packages, list) or not all(isinstance(spec, str) for spec in packages):
         errors.append(f"{where} packages must be a list of NAME=VERSION specs.")
@@ -408,8 +417,7 @@ def _github_outputs(values: dict[str, str]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Plan Qualify runs, write per-combination evidence and assemble the last passing set.",
-        epilog="Example: python3 tools/qualify.py plan --event pull_request --verifier-version 20.8.0 "
-        "--packages 'livingproof-evaluator-run=3.1.9'",
+        epilog="Example: python3 tools/qualify.py plan --event pull_request",
     )
     parser.add_argument("--root", default=str(Path(__file__).resolve().parents[1]),
                         help="Repository root (defaults to this repository).")
@@ -417,8 +425,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_plan = sub.add_parser("plan", help="Print GitHub outputs: combinations, label, candidate, versions.")
     p_plan.add_argument("--event", required=True, help="GITHUB_EVENT_NAME of the run.")
-    p_plan.add_argument("--verifier-version", default="", help="Baseline livingproof-verifier version.")
-    p_plan.add_argument("--packages", default="", help="Baseline space-separated NAME=VERSION specs.")
+    p_plan.add_argument("--verifier-version", default="", help="livingproof-verifier version to install on top of the image (default: none, the image's version).")
+    p_plan.add_argument("--packages", default="", help="Space-separated NAME=VERSION specs to install on top of the image (default: none).")
 
     p_ev = sub.add_parser("evidence", help="Write one combination's evidence JSON from its run.json.")
     p_ev.add_argument("--run-json", required=True)

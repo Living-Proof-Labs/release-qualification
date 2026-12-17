@@ -21,8 +21,8 @@ import qualify  # noqa: E402
 WHEEL = "livingproof_evaluator_scenario-2.2.6-py3-none-any.whl"
 DIGEST = "496fc32cf36b23685329605e88188092e9b8457fecb3d7ff2ff252ed5b9eb812"
 BASE_VERIFIER = "20.8.0"
-BASE_PACKAGES = "livingproof-evaluator-run=3.1.9 livingproof-evaluator-scenario=2.2.5"
-RUNTIME = "ghcr.io/living-proof-labs/livingproof:17.0.21@sha256:" + "7" * 64
+BASE_PACKAGES = "livingproof-evaluator-run=3.1.14 livingproof-evaluator-scenario=2.2.7"
+RUNTIME = "ghcr.io/living-proof-labs/livingproof:17.1.1@sha256:" + "7" * 64
 COMMIT = "a" * 40
 RUN_URL = "https://github.com/Living-Proof-Labs/release-qualification/actions/runs/123"
 
@@ -56,7 +56,7 @@ def run_json(combo_id: str, verdict: str = "PASS", commit: str = COMMIT, digest:
             "config_sha256": "c" * 64,
             "commit": commit,
             "ci_run_url": url,
-            "image": {"ref": f"ghcr.io/living-proof-labs/livingproof:17.0.21@{digest}", "digest": digest},
+            "image": {"ref": f"ghcr.io/living-proof-labs/livingproof:17.1.1@{digest}", "digest": digest},
             "simulator": {"name": "mock", "version": "5.1.11"},
         },
         "evaluators": [{"id": "mock-evaluator-pass", "version": "0.0.0", "verdict": verdict, "title": "x"}],
@@ -131,7 +131,7 @@ class OverlayTests(unittest.TestCase):
     def test_candidate_replaces_a_baseline_package(self) -> None:
         version, specs = qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, candidate_doc())
         self.assertEqual(version, BASE_VERIFIER)
-        self.assertEqual(specs, ["livingproof-evaluator-run=3.1.9", "livingproof-evaluator-scenario=2.2.6"])
+        self.assertEqual(specs, ["livingproof-evaluator-run=3.1.14", "livingproof-evaluator-scenario=2.2.6"])
 
     def test_candidate_is_appended_when_not_in_the_baseline(self) -> None:
         doc = candidate_doc(package="livingproof-sim-mujoco", version="9.3.8",
@@ -146,12 +146,12 @@ class OverlayTests(unittest.TestCase):
         self.assertEqual(qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, doc), ("20.9.0", BASE_PACKAGES.split()))
 
     def test_rejects_candidate_equal_to_baseline(self) -> None:
-        doc = candidate_doc(version="2.2.5", wheel={"filename": WHEEL.replace("2.2.6", "2.2.5"), "sha256": DIGEST})
+        doc = candidate_doc(version="2.2.7", wheel={"filename": WHEEL.replace("2.2.6", "2.2.7"), "sha256": DIGEST})
         with self.assertRaisesRegex(qualify.QualifyError, "already in the baseline packages"):
             qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, doc)
 
     def test_rejects_bad_or_duplicate_baseline_specs(self) -> None:
-        for packages in ("livingproof-evaluator-run>=3.1.9", "a=1 A=2", "livingproof-evaluator-run==3.1.9"):
+        for packages in ("livingproof-evaluator-run>=3.1.14", "a=1 A=2", "livingproof-evaluator-run==3.1.14"):
             with self.subTest(packages=packages), self.assertRaises(qualify.QualifyError):
                 qualify.overlay(BASE_VERIFIER, packages, None)
 
@@ -200,7 +200,7 @@ class PlanTests(RepositoryCopy):
         self.assertEqual(outputs["label"], "candidate")
         self.assertEqual(outputs["candidate"], "livingproof-evaluator-scenario=2.2.6")
         self.assertEqual(outputs["candidate-wheel"], f"{WHEEL}@sha256:{DIGEST}")
-        self.assertEqual(outputs["packages"], "livingproof-evaluator-run=3.1.9 livingproof-evaluator-scenario=2.2.6")
+        self.assertEqual(outputs["packages"], "livingproof-evaluator-run=3.1.14 livingproof-evaluator-scenario=2.2.6")
 
     def test_candidate_refused_outside_a_pull_request(self) -> None:
         self.write_candidate(candidate_doc())
@@ -257,7 +257,7 @@ class EvidenceAndRecordTests(RepositoryCopy):
     WORKFLOW = (
         "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n"
         "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n"
-        "        uses: Living-Proof-Labs/verify-action@" + "2" * 40 + " # v1.7.1\n"
+        "        uses: Living-Proof-Labs/verify-action@" + "2" * 40 + " # v1.8.0\n"
         "      - uses: ./local\n"
     )
 
@@ -299,7 +299,7 @@ class EvidenceAndRecordTests(RepositoryCopy):
         self.assertEqual(record["image"]["digest"], "sha256:" + "7" * 64)
         self.assertEqual(record["verifier_version"], BASE_VERIFIER)
         self.assertEqual(record["packages"], BASE_PACKAGES.split())
-        self.assertEqual([pin["tag"] for pin in record["actions"]], ["v1.7.1", "v4.4.0"])
+        self.assertEqual([pin["tag"] for pin in record["actions"]], ["v1.8.0", "v4.4.0"])
         self.assertEqual([combo["id"] for combo in record["combinations"]], [c["id"] for c in self.combinations()])
         self.assertNotIn("candidate", record)
 
@@ -334,6 +334,37 @@ class EvidenceAndRecordTests(RepositoryCopy):
         with self.assertRaisesRegex(qualify.QualifyError, "different verifier or package versions"):
             self.record(items)
 
+    def test_baseline_without_overrides_records_the_verifier_the_runs_report(self) -> None:
+        items = []
+        for combo in self.combinations():
+            run = run_json(combo["id"])
+            run["provenance"]["verifier_version"] = "20.9.3"
+            items.append(qualify.build_evidence(run, combo, "baseline", "", "", "", ""))
+        record = self.record(items)
+        self.assertEqual(record["verifier_version"], "20.9.3")
+        self.assertEqual(record["packages"], [])
+        self.assertEqual(qualify.validate_record(record), [])
+
+    def test_record_refuses_a_verifier_that_differs_from_the_override(self) -> None:
+        items = self.evidence()
+        for item in items:
+            item["run"]["verifier_version"] = "20.9.0"
+        with self.assertRaisesRegex(qualify.QualifyError, "was requested, but the runs report 20.9.0"):
+            self.record(items)
+
+    def test_record_refuses_mixed_verifier_versions(self) -> None:
+        items = []
+        for index, combo in enumerate(self.combinations()):
+            run = run_json(combo["id"])
+            run["provenance"]["verifier_version"] = f"20.9.{index}"
+            items.append(qualify.build_evidence(run, combo, "baseline", "", "", "", ""))
+        with self.assertRaisesRegex(qualify.QualifyError, "different verifier versions"):
+            self.record(items)
+
+    def test_plan_without_overrides_is_empty(self) -> None:
+        outputs = qualify.plan(self.root, "workflow_dispatch", "", "", fetch=lambda url: self.fail("no PyPI"))
+        self.assertEqual((outputs["verifier-version"], outputs["packages"], outputs["label"]), ("", "", "baseline"))
+
     def test_cli_evidence_and_record_round_trip(self) -> None:
         evidence_dir = self.root / "evidence"
         for combo in self.combinations():
@@ -351,7 +382,7 @@ class EvidenceAndRecordTests(RepositoryCopy):
         self.assertEqual(code, 0)
         record = json.loads(out.read_text(encoding="utf-8"))
         tags = {pin["action"]: pin["tag"] for pin in record["actions"]}
-        self.assertEqual(tags["Living-Proof-Labs/verify-action"], "v1.7.1")
+        self.assertEqual(tags["Living-Proof-Labs/verify-action"], "v1.8.0")
         self.assertEqual(tags["actions/download-artifact"], "v8.0.2")
         self.assertEqual(repo_check.check_last_passing(self.root), [])
         self.assertEqual(repo_check.check_repository(self.root), [])
@@ -375,7 +406,7 @@ class CheckLastPassingTests(RepositoryCopy):
             "image": {"ref": RUNTIME, "digest": "sha256:" + "7" * 64},
             "verifier_version": BASE_VERIFIER,
             "packages": BASE_PACKAGES.split(),
-            "actions": [{"action": "Living-Proof-Labs/verify-action", "sha": "2" * 40, "tag": "v1.7.1"}],
+            "actions": [{"action": "Living-Proof-Labs/verify-action", "sha": "2" * 40, "tag": "v1.8.0"}],
             "combinations": [{"id": "mock-mock", "verdict": "PASS", "run_id": "r1"}],
         }
 
@@ -392,6 +423,7 @@ class CheckLastPassingTests(RepositoryCopy):
     def test_rejects_each_broken_field(self) -> None:
         cases = {
             "commit": ("abc", "commit must be the full"),
+            "verifier_version": ("", "exact verifier version the runs report"),
             "run": ({"id": "124", "url": RUN_URL}, "run must give"),
             "image": ({"ref": "ghcr.io/x:1", "digest": "sha256:" + "7" * 64}, "digest-pinned ref"),
             "packages": (["livingproof-evaluator-run>=3"], "packages:"),

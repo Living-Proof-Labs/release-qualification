@@ -23,7 +23,7 @@ never implies the full product of every robot, simulator and scenario.
 
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
-| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.0.21). |
+| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.1.1). |
 | unitree-go1 | any | any | livingproof-unitree-go1 is not installed in the pinned shared image. |
 | booster-t1 | any | any | livingproof-booster-t1 is not installed in the pinned shared image. |
 | unitree-g1 | mujoco | any other | Only walk-hallway is in the first slice. Add other scenarios deliberately, one combination at a time. |
@@ -34,16 +34,18 @@ combination exactly.
 
 ## The stack under qualification
 
-The stack is the customer template's v2.0.0 baseline. The `env` block and
-the `uses:` pins in the workflow hold it:
+The stack is the customer template's v2.0.3 baseline
+(verification-report-template#42). The `env` block and the `uses:` pins in the
+workflow hold it:
 
-- shared image `ghcr.io/living-proof-labs/livingproof:17.0.21`, pinned by its
-  multi-architecture index digest;
-- livingproof-verifier 20.8.0, livingproof-evaluator-run 3.1.9 and
-  livingproof-evaluator-scenario 2.2.5, installed on top of the image as the
-  template does until the image carries world references;
-- verify-action v1.7.1, livingproof-results-github-actions v4.6.0 and
-  report-action v1.10.0, each pinned by full commit and release tag.
+- shared image `ghcr.io/living-proof-labs/livingproof:17.1.1`, pinned by its
+  multi-architecture index digest. It carries the verifier, so the baseline has
+  no package overrides. The verifier version a run used is read from its
+  `run.json` and recorded;
+- livingproof-evaluator-run 3.1.14 and livingproof-evaluator-scenario 2.2.7,
+  named by exact version in the G1 config, as the template names them;
+- verify-action v1.8.0, livingproof-results-github-actions v4.6.0 and
+  report-action v1.10.1, each pinned by full commit and release tag.
 
 Each combination's config names its robot, simulator, scenario, world and
 evaluators by exact version, in the same format as the template's config.
@@ -145,7 +147,8 @@ shows the same JSON. It records:
 
 - the repository commit and the workflow run id and URL;
 - the image reference and its index digest;
-- the verifier version and package specs installed on top of the image;
+- the verifier version the runs report, and any package specs installed on top
+  of the image (none for the baseline);
 - every Action pin in the workflow, as action, commit and release tag;
 - each combination with its run id, verdict, verifier version, config SHA-256,
   simulator version and evaluator versions.
@@ -162,12 +165,11 @@ last passing set stays in place. No set has been recorded yet.
 
 ## Known gaps upstream
 
-- **Only released PyPI wheels can be overlaid.** verify-action v1.7.1 passes
-  `verifier-version` and `packages` (`NAME=VERSION` specs) to `livingproof install`.
-  `livingproof install` can also install verified local wheels
-  (`--artifact` with `--checksums`), but verify-action has no input for that, so a
-  wheel built in CI or a git reference can't be qualified until it is
-  published.
+- **The overlay only uses released PyPI wheels.** It passes `verifier-version`
+  and `packages` (`NAME=VERSION` specs) to `livingproof install`. verify-action
+  v1.8.0 now also has `artifacts` and `checksums` inputs for installing verified
+  local wheels, so a wheel built in CI could be qualified without publishing it.
+  The overlay doesn't use them yet; that is a follow-up.
 - **The run does not record installed wheel digests.** verify-action doesn't
   keep `livingproof install` output, and `run.json` records the verifier version
   but not the digest of each installed wheel. The candidate's digest is checked

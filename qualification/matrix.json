@@ -23,19 +23,19 @@
       "robot": "unitree-g1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.0.21)."
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.1.1)."
     },
     {
       "robot": "unitree-go1",
       "sim": "*",
       "scenario": "*",
-      "reason": "livingproof-unitree-go1 is not installed in the pinned shared image (livingproof 17.0.21)."
+      "reason": "livingproof-unitree-go1 is not installed in the pinned shared image (livingproof 17.1.1)."
     },
     {
       "robot": "booster-t1",
       "sim": "*",
       "scenario": "*",
-      "reason": "livingproof-booster-t1 is not installed in the pinned shared image (livingproof 17.0.21)."
+      "reason": "livingproof-booster-t1 is not installed in the pinned shared image (livingproof 17.1.1)."
     },
     {
       "robot": "unitree-g1",
