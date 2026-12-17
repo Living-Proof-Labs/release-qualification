@@ -1,0 +1,6 @@
+.venv/
+.venv-docs/
+artifacts/
+__pycache__/
+.pytest_cache/
+docs/reports/

@@ -1,0 +1,181 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Qualification matrix
+
+The matrix lists the robot, simulator and scenario combinations this repository
+qualifies together, as one released stack, before that stack reaches the
+customer template. It starts small and grows deliberately. Anything not listed
+is either named as an exclusion with a reason or not yet considered; the matrix
+never implies the full product of every robot, simulator and scenario.
+
+- Matrix: [qualification/matrix.json](../qualification/matrix.json)
+- Verifier configs, one per combination: [qualification/configs/](../qualification/configs/mock-mock.json)
+- Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
+- Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
+
+## Combinations
+
+| Id | Robot | Simulator | Scenario | Why it is in the matrix |
+| --- | --- | --- | --- | --- |
+| `mock-mock` | mock | mock | none | Inexpensive mock run that proves the Verify, Results and Report path before any real slice. |
+| `g1-mujoco-walk-hallway` | unitree-g1 | mujoco | walk-hallway | First real slice. The same trial as the customer template's example config. |
+
+## Exclusions
+
+| Robot | Simulator | Scenario | Reason |
+| --- | --- | --- | --- |
+| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.1.1). |
+| unitree-go1 | any | any | livingproof-unitree-go1 is not installed in the pinned shared image. |
+| booster-t1 | any | any | livingproof-booster-t1 is not installed in the pinned shared image. |
+| unitree-g1 | mujoco | any other | Only walk-hallway is in the first slice. Add other scenarios deliberately, one combination at a time. |
+
+A combination listed under Combinations is run even when a wildcard exclusion
+would otherwise match it. The check refuses an exclusion that names a listed
+combination exactly.
+
+## The stack under qualification
+
+The stack is the customer template's v2.0.3 baseline
+(verification-report-template#42). The `env` block and the `uses:` pins in the
+workflow hold it:
+
+- shared image `ghcr.io/living-proof-labs/livingproof:17.1.1`, pinned by its
+  multi-architecture index digest. It carries the verifier, so the baseline has
+  no package overrides. The verifier version a run used is read from its
+  `run.json` and recorded;
+- livingproof-evaluator-run 3.1.14 and livingproof-evaluator-scenario 2.2.7,
+  named by exact version in the G1 config, as the template names them;
+- verify-action v1.8.0, livingproof-results-github-actions v4.6.0 and
+  report-action v1.10.1, each pinned by full commit and release tag.
+
+Each combination's config names its robot, simulator, scenario, world and
+evaluators by exact version, in the same format as the template's config.
+
+## When it runs
+
+- **On demand:** Actions, then **Qualify**, then **Run workflow**.
+- **On an intentional batch update:** a pull request that changes the
+  workflow or anything under `qualification/`, which is where the stack and the
+  matrix live.
+
+It does not run on ordinary changes, in the merge queue or on push to `main`.
+It is not part of the Repository verification gate, and a red run never blocks
+unrelated work.
+
+## What each combination records
+
+Each combination is its own job, and every job runs to the end
+(`fail-fast: false`). The checkout, Verify, Save results and Report steps are the
+customer template v2.0.0 steps, with the same Action pins, inputs and order. Only
+the config path changes, and Report gets an `artifact-name`, which report-action
+asks for when several matrix jobs run in one workflow run. A job:
+
+1. runs the verifier through verify-action against the combination's config;
+2. saves the results with livingproof-results-github-actions;
+3. assembles the report with report-action, as the
+   `qualification-report-<id>-<run>-<attempt>` artifact;
+4. writes the provenance to the job summary: robot, simulator and scenario,
+   verdict, run id, repository commit, links to the config and to the workflow
+   (and so to every Action pin) at that commit, the image digest, the verifier
+   and package versions, and the results artifact name;
+5. fails unless the verdict is PASS.
+
+The run itself records the image digest, the commit and the workflow run in its
+provenance. When the verifier exits with an error, verify-action sets no
+outputs, so there is nothing to save as results; the job keeps whatever the
+verifier wrote as the `qualification-failed-<id>-<run>-<attempt>` artifact,
+and the summary says no run was recorded. A blocked or failed combination is
+never reported as a pass.
+
+## Change the matrix
+
+1. Add or remove a combination in `qualification/matrix.json` and its config in
+   `qualification/configs/`. The config's `trial.name` is the combination
+   id, and its robot, simulator and scenario references match the matrix entry.
+2. Update the exclusions so nothing is silently left out.
+3. Run `task verify`. The check in `tools/check.py` refuses a matrix that
+   has no mock combination, no real combination, no stated exclusions, an
+   unknown field, or a config that does not match its entry.
+4. Open a pull request. The Qualify workflow runs the changed matrix on it.
+
+## Overlay one candidate library
+
+A pull request can qualify one candidate library on top of the stable baseline
+by adding `qualification/candidate.json`:
+
+```json
+{
+  "format": "release-qualification-candidate/1",
+  "package": "livingproof-evaluator-scenario",
+  "version": "2.2.6",
+  "wheel": {
+    "filename": "livingproof_evaluator_scenario-2.2.6-py3-none-any.whl",
+    "sha256": "496fc32cf36b23685329605e88188092e9b8457fecb3d7ff2ff252ed5b9eb812"
+  },
+  "reason": "Why this candidate is being qualified."
+}
+```
+
+- **Exactly one library.** The file is one object naming one package and one
+  exact version. A list, a `packages` field, a range, a `v` prefix, a URL or
+  a path is refused.
+- **Exact artifact.** `wheel` names the wheel file and the SHA-256 PyPI lists for
+  it. Before anything runs, `tools/qualify.py plan` reads the release from PyPI and
+  refuses the run if the file is missing or yanked, or if its digest differs.
+  `livingproof install` then installs that release, and it checks every downloaded
+  wheel against PyPI's SHA-256 itself.
+- **Same image, isolated from the baseline.** The candidate is installed with
+  verify-action's `verifier-version` input (for `livingproof-verifier`) or its
+  `packages` input, replacing the baseline spec for that package or adding it.
+  `livingproof install` refuses a plan that would change any other installed
+  package, so nothing else moves. The baseline stack in the workflow is not
+  edited.
+- **Pull requests only.** `tools/qualify.py plan` refuses a candidate on any event
+  other than `pull_request`, and `task check` fails in the merge queue and on push
+  to `main` while the file exists. Remove it before merging, so `main` is always
+  the baseline.
+- **Labelled everywhere.** Job names, the report, evidence and failed-run
+  artifacts say `candidate` instead of `baseline`, and the job summary names the
+  candidate spec and wheel digest. A candidate run never proposes a last
+  passing set.
+
+## Record the last passing set
+
+When every combination of a baseline run passes, the **Propose the last passing
+set** job runs `tools/qualify.py record` over the per-combination evidence and
+uploads the `qualification-last-passing-<run>-<attempt>` artifact. The job summary
+shows the same JSON. It records:
+
+- the repository commit and the workflow run id and URL;
+- the image reference and its index digest;
+- the verifier version the runs report, and any package specs installed on top
+  of the image (none for the baseline);
+- every Action pin in the workflow, as action, commit and release tag;
+- each combination with its run id, verdict, verifier version, config SHA-256,
+  simulator version and evaluator versions.
+
+The tool refuses to assemble a set from a candidate run, from a run where any
+combination is missing or not PASS, or where a run's commit, workflow run or
+image digest differs from the one being recorded.
+
+To record it, a person copies the proposal into
+`qualification/last-passing.json` in a pull request. `task check` validates that file
+whenever it exists. Nothing is committed automatically, the customer template is
+never changed, and a red run records nothing and blocks nothing; the previous
+last passing set stays in place.
+
+The recorded set and the recent Qualify results on `main` are published in the
+[qualification report history](qualification-history.md).
+
+## Known gaps upstream
+
+- **The overlay only uses released PyPI wheels.** It passes `verifier-version`
+  and `packages` (`NAME=VERSION` specs) to `livingproof install`. verify-action
+  v1.8.0 now also has `artifacts` and `checksums` inputs for installing verified
+  local wheels, so a wheel built in CI could be qualified without publishing it.
+  The overlay doesn't use them yet; that is a follow-up.
+- **The run does not record installed wheel digests.** verify-action doesn't
+  keep `livingproof install` output, and `run.json` records the verifier version
+  but not the digest of each installed wheel. The candidate's digest is checked
+  against PyPI before the run, and PyPI's digest is what `livingproof install`
+  enforces, but the run itself carries no proof of the installed bytes.
