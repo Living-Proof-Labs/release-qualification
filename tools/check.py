@@ -5,11 +5,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import posixpath
 import re
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import qualify  # noqa: E402
 
 FORBIDDEN_PYTHON_PACKAGING = ("pyproject.toml", "setup.py", "setup.cfg")
 SHA_USE_RE = re.compile(
@@ -228,8 +233,9 @@ def check_matrix(root: Path) -> list[str]:
                 errors.append(
                     f"{QUALIFY_WORKFLOW} must not trigger on {trigger.rstrip(':')}; qualification runs on demand and on batch-update pull requests only."
                 )
-        if MATRIX_PATH not in text:
-            errors.append(f"{QUALIFY_WORKFLOW} must read its combinations from {MATRIX_PATH}.")
+        for command in ("tools/qualify.py plan", "tools/qualify.py evidence", "tools/qualify.py record"):
+            if command not in text:
+                errors.append(f"{QUALIFY_WORKFLOW} must call {command!r}; the decisions live in tested code.")
         if "fail-fast: false" not in text:
             errors.append(f"{QUALIFY_WORKFLOW} must set fail-fast: false so every combination records a result.")
 
@@ -239,7 +245,40 @@ def check_matrix(root: Path) -> list[str]:
     return errors
 
 
-def check_repository(root: Path) -> list[str]:
+MAIN_BRANCH_EVENTS = ("push", "merge_group")
+
+
+def check_candidate(root: Path, event_name: str | None) -> list[str]:
+    """Check the optional candidate overlay; it never lands on main."""
+    path = root / qualify.CANDIDATE_PATH
+    if not path.exists():
+        return []
+    try:
+        candidate = qualify.load_json(path, "candidate overlay")
+    except qualify.QualifyError as exc:
+        return [str(exc)]
+    errors = qualify.validate_candidate(candidate)
+    if event_name in MAIN_BRANCH_EVENTS:
+        errors.append(
+            f"{qualify.CANDIDATE_PATH} is present on a {event_name} run. A candidate overlay is for "
+            "qualification in a pull request only; remove the file before merging so main stays the baseline."
+        )
+    return errors
+
+
+def check_last_passing(root: Path) -> list[str]:
+    """Check the recorded last passing set, when one has been recorded."""
+    path = root / qualify.LAST_PASSING_PATH
+    if not path.exists():
+        return []
+    try:
+        record = qualify.load_json(path, "last passing set")
+    except qualify.QualifyError as exc:
+        return [str(exc)]
+    return qualify.validate_record(record)
+
+
+def check_repository(root: Path, github_event: str | None = None) -> list[str]:
     """Return a list of deterministic check errors (empty list means pass)."""
     errors: list[str] = []
 
@@ -565,6 +604,8 @@ def check_repository(root: Path) -> list[str]:
             errors.append(".github/workflows/manual.yml must invoke build-manual in mode: preview.")
 
     errors.extend(check_matrix(root))
+    errors.extend(check_candidate(root, github_event))
+    errors.extend(check_last_passing(root))
     return errors
 
 
@@ -580,7 +621,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
-    errors = check_repository(root)
+    errors = check_repository(root, os.environ.get("GITHUB_EVENT_NAME"))
     if errors:
         print(f"Deterministic checks failed for {root} ({len(errors)} issue(s)):", file=sys.stderr)
         for err in errors:

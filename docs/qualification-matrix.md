@@ -95,11 +95,81 @@ never reported as a pass.
    unknown field, or a config that does not match its entry.
 4. Open a pull request. The Qualify workflow runs the changed matrix on it.
 
-## Not covered yet
+## Overlay one candidate library
 
-These parts of issue #2 are planned for follow-up pull requests:
+A pull request can qualify one candidate library on top of the stable baseline
+by adding `qualification/candidate.json`:
 
-- overlaying one explicitly pinned candidate library on the stable baseline in
-  a pull request, with its artifact and digest recorded and kept apart from
-  the baseline;
-- recording the last passing version set and its evidence in this repository.
+```json
+{
+  "format": "release-qualification-candidate/1",
+  "package": "livingproof-evaluator-scenario",
+  "version": "2.2.6",
+  "wheel": {
+    "filename": "livingproof_evaluator_scenario-2.2.6-py3-none-any.whl",
+    "sha256": "496fc32cf36b23685329605e88188092e9b8457fecb3d7ff2ff252ed5b9eb812"
+  },
+  "reason": "Why this candidate is being qualified."
+}
+```
+
+- **Exactly one library.** The file is one object naming one package and one
+  exact version. A list, a `packages` field, a range, a `v` prefix, a URL or
+  a path is refused.
+- **Exact artifact.** `wheel` names the wheel file and the SHA-256 PyPI lists for
+  it. Before anything runs, `tools/qualify.py plan` reads the release from PyPI and
+  refuses the run if the file is missing or yanked, or if its digest differs.
+  `livingproof install` then installs that release, and it checks every downloaded
+  wheel against PyPI's SHA-256 itself.
+- **Same image, isolated from the baseline.** The candidate is installed with
+  verify-action's `verifier-version` input (for `livingproof-verifier`) or its
+  `packages` input, replacing the baseline spec for that package or adding it.
+  `livingproof install` refuses a plan that would change any other installed
+  package, so nothing else moves. The baseline stack in the workflow is not
+  edited.
+- **Pull requests only.** `tools/qualify.py plan` refuses a candidate on any event
+  other than `pull_request`, and `task check` fails in the merge queue and on push
+  to `main` while the file exists. Remove it before merging, so `main` is always
+  the baseline.
+- **Labelled everywhere.** Job names, the report, evidence and failed-run
+  artifacts say `candidate` instead of `baseline`, and the job summary names the
+  candidate spec and wheel digest. A candidate run never proposes a last
+  passing set.
+
+## Record the last passing set
+
+When every combination of a baseline run passes, the **Propose the last passing
+set** job runs `tools/qualify.py record` over the per-combination evidence and
+uploads the `qualification-last-passing-<run>-<attempt>` artifact. The job summary
+shows the same JSON. It records:
+
+- the repository commit and the workflow run id and URL;
+- the image reference and its index digest;
+- the verifier version and package specs installed on top of the image;
+- every Action pin in the workflow, as action, commit and release tag;
+- each combination with its run id, verdict, verifier version, config SHA-256,
+  simulator version and evaluator versions.
+
+The tool refuses to assemble a set from a candidate run, from a run where any
+combination is missing or not PASS, or where a run's commit, workflow run or
+image digest differs from the one being recorded.
+
+To record it, a person copies the proposal into
+`qualification/last-passing.json` in a pull request. `task check` validates that file
+whenever it exists. Nothing is committed automatically, the customer template is
+never changed, and a red run records nothing and blocks nothing; the previous
+last passing set stays in place. No set has been recorded yet.
+
+## Known gaps upstream
+
+- **Only released PyPI wheels can be overlaid.** verify-action v1.7.1 passes
+  `verifier-version` and `packages` (`NAME=VERSION` specs) to `livingproof install`.
+  `livingproof install` can also install verified local wheels
+  (`--artifact` with `--checksums`), but verify-action has no input for that, so a
+  wheel built in CI or a git reference can't be qualified until it is
+  published.
+- **The run does not record installed wheel digests.** verify-action doesn't
+  keep `livingproof install` output, and `run.json` records the verifier version
+  but not the digest of each installed wheel. The candidate's digest is checked
+  against PyPI before the run, and PyPI's digest is what `livingproof install`
+  enforces, but the run itself carries no proof of the installed bytes.

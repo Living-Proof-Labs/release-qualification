@@ -1,0 +1,430 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for tools/qualify.py: candidate overlay, evidence and the last passing set."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import check as repo_check  # noqa: E402
+import qualify  # noqa: E402
+
+WHEEL = "livingproof_evaluator_scenario-2.2.6-py3-none-any.whl"
+DIGEST = "496fc32cf36b23685329605e88188092e9b8457fecb3d7ff2ff252ed5b9eb812"
+BASE_VERIFIER = "20.8.0"
+BASE_PACKAGES = "livingproof-evaluator-run=3.1.9 livingproof-evaluator-scenario=2.2.5"
+RUNTIME = "ghcr.io/living-proof-labs/livingproof:17.0.21@sha256:" + "7" * 64
+COMMIT = "a" * 40
+RUN_URL = "https://github.com/Living-Proof-Labs/release-qualification/actions/runs/123"
+
+
+def candidate_doc(**changes: object) -> dict:
+    doc = {
+        "format": qualify.CANDIDATE_FORMAT,
+        "package": "livingproof-evaluator-scenario",
+        "version": "2.2.6",
+        "wheel": {"filename": WHEEL, "sha256": DIGEST},
+        "reason": "Fix for the start-place check.",
+    }
+    doc.update(changes)
+    return doc
+
+
+def pypi_release(filename: str = WHEEL, digest: str = DIGEST, yanked: bool = False) -> bytes:
+    return json.dumps({"urls": [
+        {"filename": filename, "digests": {"sha256": digest}, "yanked": yanked},
+        {"filename": "livingproof_evaluator_scenario-2.2.6.tar.gz", "digests": {"sha256": "1" * 64}},
+    ]}).encode()
+
+
+def run_json(combo_id: str, verdict: str = "PASS", commit: str = COMMIT, digest: str = "sha256:" + "7" * 64,
+             url: str = RUN_URL) -> dict:
+    return {
+        "id": f"run-{combo_id}",
+        "verdict": verdict,
+        "provenance": {
+            "verifier_version": BASE_VERIFIER,
+            "config_sha256": "c" * 64,
+            "commit": commit,
+            "ci_run_url": url,
+            "image": {"ref": f"ghcr.io/living-proof-labs/livingproof:17.0.21@{digest}", "digest": digest},
+            "simulator": {"name": "mock", "version": "5.1.11"},
+        },
+        "evaluators": [{"id": "mock-evaluator-pass", "version": "0.0.0", "verdict": verdict, "title": "x"}],
+    }
+
+
+class RepositoryCopy(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name) / "repo"
+        shutil.copytree(
+            ROOT,
+            self.root,
+            ignore=shutil.ignore_patterns(".git", ".venv", ".venv-docs", "artifacts", "__pycache__"),
+        )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write_candidate(self, doc: object) -> None:
+        (self.root / qualify.CANDIDATE_PATH).write_text(json.dumps(doc), encoding="utf-8")
+
+    def combinations(self) -> list[dict]:
+        return qualify.load_combinations(self.root)
+
+
+class CandidateValidationTests(unittest.TestCase):
+    def test_valid_candidate(self) -> None:
+        self.assertEqual(qualify.validate_candidate(candidate_doc()), [])
+
+    def test_rejects_more_than_one_candidate(self) -> None:
+        for doc in ([candidate_doc(), candidate_doc()], candidate_doc(packages=["a=1"])):
+            with self.subTest(doc=type(doc).__name__):
+                errors = qualify.validate_candidate(doc)
+                self.assertTrue(any("exactly one candidate" in e for e in errors), errors)
+
+    def test_rejects_ranges_prefixes_and_urls(self) -> None:
+        for version in (">=2.2.6", "v2.2.6", "2.*", ""):
+            with self.subTest(version=version):
+                errors = qualify.validate_candidate(candidate_doc(version=version))
+                self.assertTrue(any("one exact released version" in e for e in errors), errors)
+        errors = qualify.validate_candidate(candidate_doc(package="git+https://example.com/x"))
+        self.assertTrue(any("distribution name" in e for e in errors), errors)
+
+    def test_rejects_wheel_for_another_package_or_version(self) -> None:
+        errors = qualify.validate_candidate(candidate_doc(version="2.2.7"))
+        self.assertTrue(any("is not livingproof-evaluator-scenario 2.2.7" in e for e in errors), errors)
+
+    def test_rejects_bad_digest_missing_reason_and_unknown_field(self) -> None:
+        errors = qualify.validate_candidate(
+            candidate_doc(wheel={"filename": WHEEL, "sha256": "ABC"}, reason=" ", extra=1)
+        )
+        joined = " ".join(errors)
+        self.assertIn("wheel.sha256", joined)
+        self.assertIn("reason must say why", joined)
+        self.assertIn("unknown field(s) ['extra']", joined)
+
+    def test_rejects_sdist_as_wheel(self) -> None:
+        errors = qualify.validate_candidate(
+            candidate_doc(wheel={"filename": "livingproof_evaluator_scenario-2.2.6.tar.gz", "sha256": DIGEST})
+        )
+        self.assertTrue(any("must be a wheel file name" in e for e in errors), errors)
+
+
+class OverlayTests(unittest.TestCase):
+    def test_baseline_is_unchanged(self) -> None:
+        self.assertEqual(
+            qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, None),
+            (BASE_VERIFIER, BASE_PACKAGES.split()),
+        )
+
+    def test_candidate_replaces_a_baseline_package(self) -> None:
+        version, specs = qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, candidate_doc())
+        self.assertEqual(version, BASE_VERIFIER)
+        self.assertEqual(specs, ["livingproof-evaluator-run=3.1.9", "livingproof-evaluator-scenario=2.2.6"])
+
+    def test_candidate_is_appended_when_not_in_the_baseline(self) -> None:
+        doc = candidate_doc(package="livingproof-sim-mujoco", version="9.3.8",
+                            wheel={"filename": "livingproof_sim_mujoco-9.3.8-py3-none-any.whl", "sha256": DIGEST})
+        _, specs = qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, doc)
+        self.assertEqual(specs[-1], "livingproof-sim-mujoco=9.3.8")
+        self.assertEqual(len(specs), 3)
+
+    def test_verifier_candidate_sets_the_verifier_version(self) -> None:
+        doc = candidate_doc(package="livingproof_verifier", version="20.9.0",
+                            wheel={"filename": "livingproof_verifier-20.9.0-py3-none-any.whl", "sha256": DIGEST})
+        self.assertEqual(qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, doc), ("20.9.0", BASE_PACKAGES.split()))
+
+    def test_rejects_candidate_equal_to_baseline(self) -> None:
+        doc = candidate_doc(version="2.2.5", wheel={"filename": WHEEL.replace("2.2.6", "2.2.5"), "sha256": DIGEST})
+        with self.assertRaisesRegex(qualify.QualifyError, "already in the baseline packages"):
+            qualify.overlay(BASE_VERIFIER, BASE_PACKAGES, doc)
+
+    def test_rejects_bad_or_duplicate_baseline_specs(self) -> None:
+        for packages in ("livingproof-evaluator-run>=3.1.9", "a=1 A=2", "livingproof-evaluator-run==3.1.9"):
+            with self.subTest(packages=packages), self.assertRaises(qualify.QualifyError):
+                qualify.overlay(BASE_VERIFIER, packages, None)
+
+
+class PypiVerificationTests(unittest.TestCase):
+    def test_accepts_matching_wheel(self) -> None:
+        qualify.verify_candidate_on_pypi(candidate_doc(), lambda url: pypi_release())
+
+    def test_reads_the_exact_release_url(self) -> None:
+        seen: list[str] = []
+        qualify.verify_candidate_on_pypi(candidate_doc(), lambda url: seen.append(url) or pypi_release())
+        self.assertEqual(seen, ["https://pypi.org/pypi/livingproof-evaluator-scenario/2.2.6/json"])
+
+    def test_rejects_digest_mismatch(self) -> None:
+        with self.assertRaisesRegex(qualify.QualifyError, "PyPI lists sha256"):
+            qualify.verify_candidate_on_pypi(candidate_doc(), lambda url: pypi_release(digest="0" * 64))
+
+    def test_rejects_missing_wheel_and_yanked_wheel(self) -> None:
+        with self.assertRaisesRegex(qualify.QualifyError, "has no file"):
+            qualify.verify_candidate_on_pypi(candidate_doc(), lambda url: pypi_release(filename="other.whl"))
+        with self.assertRaisesRegex(qualify.QualifyError, "yanked"):
+            qualify.verify_candidate_on_pypi(candidate_doc(), lambda url: pypi_release(yanked=True))
+
+    def test_unpublished_candidate_explains_the_gap(self) -> None:
+        def fail(url: str) -> bytes:
+            raise OSError("HTTP Error 404")
+
+        with self.assertRaisesRegex(qualify.QualifyError, "only installs released PyPI wheels"):
+            qualify.verify_candidate_on_pypi(candidate_doc(), fail)
+
+
+class PlanTests(RepositoryCopy):
+    def test_baseline_plan(self) -> None:
+        outputs = qualify.plan(self.root, "workflow_dispatch", BASE_VERIFIER, BASE_PACKAGES,
+                               fetch=lambda url: self.fail("baseline must not call PyPI"))
+        self.assertEqual(outputs["label"], "baseline")
+        self.assertEqual(outputs["candidate"], "")
+        self.assertEqual(outputs["candidate-wheel"], "")
+        self.assertEqual(outputs["packages"], BASE_PACKAGES)
+        self.assertEqual(json.loads(outputs["combinations"]), self.combinations())
+        self.assertNotIn("\n", outputs["combinations"])
+
+    def test_candidate_plan_on_pull_request(self) -> None:
+        self.write_candidate(candidate_doc())
+        outputs = qualify.plan(self.root, "pull_request", BASE_VERIFIER, BASE_PACKAGES, fetch=lambda url: pypi_release())
+        self.assertEqual(outputs["label"], "candidate")
+        self.assertEqual(outputs["candidate"], "livingproof-evaluator-scenario=2.2.6")
+        self.assertEqual(outputs["candidate-wheel"], f"{WHEEL}@sha256:{DIGEST}")
+        self.assertEqual(outputs["packages"], "livingproof-evaluator-run=3.1.9 livingproof-evaluator-scenario=2.2.6")
+
+    def test_candidate_refused_outside_a_pull_request(self) -> None:
+        self.write_candidate(candidate_doc())
+        for event in ("workflow_dispatch", "push", "merge_group", ""):
+            with self.subTest(event=event), self.assertRaisesRegex(qualify.QualifyError, "only on a pull request"):
+                qualify.plan(self.root, event, BASE_VERIFIER, BASE_PACKAGES, fetch=lambda url: pypi_release())
+
+    def test_invalid_candidate_refused(self) -> None:
+        self.write_candidate([candidate_doc(), candidate_doc()])
+        with self.assertRaisesRegex(qualify.QualifyError, "exactly one candidate"):
+            qualify.plan(self.root, "pull_request", BASE_VERIFIER, BASE_PACKAGES, fetch=lambda url: pypi_release())
+
+    def test_cli_prints_github_outputs_and_fails_clearly(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = qualify.main(["--root", str(self.root), "plan", "--event", "workflow_dispatch",
+                                 "--verifier-version", BASE_VERIFIER, "--packages", BASE_PACKAGES])
+        self.assertEqual(code, 0)
+        keys = [line.split("=", 1)[0] for line in out.getvalue().splitlines()]
+        self.assertEqual(keys, ["combinations", "label", "candidate", "candidate-wheel", "verifier-version", "packages"])
+        self.write_candidate(candidate_doc())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = qualify.main(["--root", str(self.root), "plan", "--event", "push"])
+        self.assertEqual(code, 2)
+        self.assertIn("qualify plan:", err.getvalue())
+
+
+class CheckCandidateTests(RepositoryCopy):
+    def test_no_candidate_is_fine(self) -> None:
+        self.assertEqual(repo_check.check_candidate(self.root, "merge_group"), [])
+
+    def test_valid_candidate_passes_on_pull_request(self) -> None:
+        self.write_candidate(candidate_doc())
+        self.assertEqual(repo_check.check_candidate(self.root, "pull_request"), [])
+        self.assertEqual(repo_check.check_repository(self.root, "pull_request"), [])
+
+    def test_candidate_never_lands_on_main(self) -> None:
+        self.write_candidate(candidate_doc())
+        for event in ("merge_group", "push"):
+            with self.subTest(event=event):
+                errors = repo_check.check_repository(self.root, event)
+                self.assertTrue(any("remove the file before merging" in e for e in errors), errors)
+
+    def test_invalid_candidate_fails_check(self) -> None:
+        self.write_candidate(candidate_doc(version="v2.2.6"))
+        errors = repo_check.check_candidate(self.root, "pull_request")
+        self.assertTrue(errors)
+        (self.root / qualify.CANDIDATE_PATH).write_text("{", encoding="utf-8")
+        self.assertTrue(any("not valid JSON" in e for e in repo_check.check_candidate(self.root, None)))
+
+
+class EvidenceAndRecordTests(RepositoryCopy):
+    WORKFLOW = (
+        "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n"
+        "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n"
+        "        uses: Living-Proof-Labs/verify-action@" + "2" * 40 + " # v1.7.1\n"
+        "      - uses: ./local\n"
+    )
+
+    def evidence(self, label: str = "baseline", candidate: str = "", **run_changes: object) -> list[dict]:
+        items = []
+        for combo in self.combinations():
+            run = run_json(combo["id"], **run_changes)
+            items.append(qualify.build_evidence(run, combo, label, candidate, "", BASE_VERIFIER, BASE_PACKAGES))
+        return items
+
+    def record(self, evidence: list[dict]) -> dict:
+        return qualify.build_record(self.root, evidence, self.WORKFLOW, RUNTIME, COMMIT, "123", RUN_URL)
+
+    def test_evidence_captures_provenance(self) -> None:
+        combo = self.combinations()[0]
+        item = qualify.build_evidence(run_json(combo["id"]), combo, "baseline", "", "", BASE_VERIFIER, BASE_PACKAGES)
+        self.assertEqual(item["combination"]["id"], combo["id"])
+        self.assertEqual(item["run"]["image"]["digest"], "sha256:" + "7" * 64)
+        self.assertEqual(item["run"]["evaluators"], [{"id": "mock-evaluator-pass", "version": "0.0.0", "verdict": "PASS"}])
+        self.assertIsNone(item["candidate"])
+        self.assertEqual(item["requested"]["packages"], BASE_PACKAGES.split())
+
+    def test_evidence_refuses_incomplete_run_and_bad_label(self) -> None:
+        combo = self.combinations()[0]
+        run = run_json(combo["id"])
+        del run["provenance"]["image"]
+        with self.assertRaisesRegex(qualify.QualifyError, "run.json has no provenance.image.ref"):
+            qualify.build_evidence(run, combo, "baseline", "", "", BASE_VERIFIER, BASE_PACKAGES)
+        with self.assertRaisesRegex(qualify.QualifyError, "candidate label needs"):
+            qualify.build_evidence(run_json(combo["id"]), combo, "candidate", "", "", BASE_VERIFIER, BASE_PACKAGES)
+        with self.assertRaisesRegex(qualify.QualifyError, "baseline label must not"):
+            qualify.build_evidence(run_json(combo["id"]), combo, "baseline", "x=1", "", BASE_VERIFIER, BASE_PACKAGES)
+
+    def test_record_from_a_green_baseline(self) -> None:
+        record = self.record(self.evidence())
+        self.assertEqual(qualify.validate_record(record), [])
+        self.assertEqual(record["commit"], COMMIT)
+        self.assertEqual(record["run"], {"id": "123", "url": RUN_URL})
+        self.assertEqual(record["image"]["digest"], "sha256:" + "7" * 64)
+        self.assertEqual(record["verifier_version"], BASE_VERIFIER)
+        self.assertEqual(record["packages"], BASE_PACKAGES.split())
+        self.assertEqual([pin["tag"] for pin in record["actions"]], ["v1.7.1", "v4.4.0"])
+        self.assertEqual([combo["id"] for combo in record["combinations"]], [c["id"] for c in self.combinations()])
+        self.assertNotIn("candidate", record)
+
+    def test_record_refuses_a_candidate_run(self) -> None:
+        with self.assertRaisesRegex(qualify.QualifyError, "never recorded as the last passing set"):
+            self.record(self.evidence(label="candidate", candidate="livingproof-evaluator-scenario=2.2.6"))
+
+    def test_record_refuses_red_or_partial_runs(self) -> None:
+        with self.assertRaisesRegex(qualify.QualifyError, "only an all-PASS run is recorded"):
+            self.record(self.evidence(verdict="FAIL"))
+        with self.assertRaisesRegex(qualify.QualifyError, "missing"):
+            self.record(self.evidence()[:1])
+        with self.assertRaisesRegex(qualify.QualifyError, "more than once"):
+            items = self.evidence()
+            self.record(items + items[:1])
+
+    def test_record_refuses_mismatched_provenance(self) -> None:
+        cases = (
+            ({"commit": "b" * 40}, "ran at"),
+            ({"url": RUN_URL.replace("123", "9")}, "belongs to"),
+            ({"digest": "sha256:" + "8" * 64}, "ran in"),
+        )
+        for changes, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(qualify.QualifyError, message):
+                self.record(self.evidence(**changes))
+        with self.assertRaisesRegex(qualify.QualifyError, "pinned by digest"):
+            qualify.build_record(self.root, self.evidence(), self.WORKFLOW, "ghcr.io/x:1", COMMIT, "123", RUN_URL)
+
+    def test_record_refuses_mixed_versions(self) -> None:
+        items = self.evidence()
+        items[0]["requested"]["packages"] = ["livingproof-evaluator-run=3.1.8"]
+        with self.assertRaisesRegex(qualify.QualifyError, "different verifier or package versions"):
+            self.record(items)
+
+    def test_cli_evidence_and_record_round_trip(self) -> None:
+        evidence_dir = self.root / "evidence"
+        for combo in self.combinations():
+            run_path = self.root / f"{combo['id']}-run.json"
+            run_path.write_text(json.dumps(run_json(combo["id"])), encoding="utf-8")
+            code = qualify.main(["--root", str(self.root), "evidence", "--run-json", str(run_path),
+                                 "--combination", json.dumps(combo), "--label", "baseline",
+                                 "--verifier-version", BASE_VERIFIER, "--packages", BASE_PACKAGES,
+                                 "--out", str(evidence_dir / f"{combo['id']}.json")])
+            self.assertEqual(code, 0)
+        out = self.root / qualify.LAST_PASSING_PATH
+        code = qualify.main(["--root", str(self.root), "record", "--evidence-dir", str(evidence_dir),
+                             "--runtime", RUNTIME, "--commit", COMMIT, "--run-id", "123",
+                             "--run-url", RUN_URL, "--out", str(out)])
+        self.assertEqual(code, 0)
+        record = json.loads(out.read_text(encoding="utf-8"))
+        tags = {pin["action"]: pin["tag"] for pin in record["actions"]}
+        self.assertEqual(tags["Living-Proof-Labs/verify-action"], "v1.7.1")
+        self.assertEqual(tags["actions/download-artifact"], "v8.0.2")
+        self.assertEqual(repo_check.check_last_passing(self.root), [])
+        self.assertEqual(repo_check.check_repository(self.root), [])
+
+    def test_cli_record_without_evidence_fails_clearly(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = qualify.main(["--root", str(self.root), "record", "--evidence-dir", str(self.root / "none"),
+                                 "--runtime", RUNTIME, "--commit", COMMIT, "--run-id", "1",
+                                 "--run-url", RUN_URL, "--out", str(self.root / "x.json")])
+        self.assertEqual(code, 2)
+        self.assertIn("No evidence files", err.getvalue())
+
+
+class CheckLastPassingTests(RepositoryCopy):
+    def valid_record(self) -> dict:
+        return {
+            "format": qualify.RECORD_FORMAT,
+            "commit": COMMIT,
+            "run": {"id": "123", "url": RUN_URL},
+            "image": {"ref": RUNTIME, "digest": "sha256:" + "7" * 64},
+            "verifier_version": BASE_VERIFIER,
+            "packages": BASE_PACKAGES.split(),
+            "actions": [{"action": "Living-Proof-Labs/verify-action", "sha": "2" * 40, "tag": "v1.7.1"}],
+            "combinations": [{"id": "mock-mock", "verdict": "PASS", "run_id": "r1"}],
+        }
+
+    def write(self, record: dict) -> list[str]:
+        (self.root / qualify.LAST_PASSING_PATH).write_text(json.dumps(record), encoding="utf-8")
+        return repo_check.check_last_passing(self.root)
+
+    def test_absent_record_is_fine(self) -> None:
+        self.assertEqual(repo_check.check_last_passing(self.root), [])
+
+    def test_valid_record_passes(self) -> None:
+        self.assertEqual(self.write(self.valid_record()), [])
+
+    def test_rejects_each_broken_field(self) -> None:
+        cases = {
+            "commit": ("abc", "commit must be the full"),
+            "run": ({"id": "124", "url": RUN_URL}, "run must give"),
+            "image": ({"ref": "ghcr.io/x:1", "digest": "sha256:" + "7" * 64}, "digest-pinned ref"),
+            "packages": (["livingproof-evaluator-run>=3"], "packages:"),
+            "actions": ([{"action": "a", "sha": "short", "tag": "v1"}], "actions must list"),
+            "combinations": ([{"id": "mock-mock", "verdict": "FAIL", "run_id": "r1"}], "must have verdict PASS"),
+            "candidate": ({"spec": "x=1"}, "never part of the last passing set"),
+        }
+        for field, (value, message) in cases.items():
+            with self.subTest(field=field):
+                record = self.valid_record()
+                record[field] = value
+                errors = self.write(record)
+                self.assertTrue(any(message in e for e in errors), errors)
+
+    def test_check_repository_reports_a_broken_record(self) -> None:
+        record = self.valid_record()
+        record["format"] = "other"
+        self.write(record)
+        errors = repo_check.check_repository(self.root)
+        self.assertTrue(any("release-qualification-last-passing/1" in e for e in errors), errors)
+
+
+class WorkflowWiringTests(RepositoryCopy):
+    def test_rejects_workflow_without_the_tool(self) -> None:
+        workflow = self.root / ".github/workflows/qualify.yml"
+        text = workflow.read_text(encoding="utf-8")
+        for command in ("plan", "evidence", "record"):
+            with self.subTest(command=command):
+                workflow.write_text(text.replace(f"tools/qualify.py {command}", "true"), encoding="utf-8")
+                errors = repo_check.check_matrix(self.root)
+                self.assertTrue(any(f"tools/qualify.py {command}" in e for e in errors), errors)
+        workflow.write_text(text, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    unittest.main()
