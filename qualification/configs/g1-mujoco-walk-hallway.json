@@ -1,7 +1,6 @@
 {
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
-    "name": "g1-mujoco-walk-hallway",
     "robot": "unitree-g1@5.0.15",
     "sim": "mujoco@9.3.12",
     "configuration": "playground",

@@ -301,8 +301,12 @@ def check_matrix(root: Path) -> list[str]:
         if not isinstance(trial, dict) or config.get("format") != VERIFIER_CONFIG_FORMAT:
             errors.append(f"{combo['config']} must use format {VERIFIER_CONFIG_FORMAT!r} with a 'trial' object.")
             continue
-        if trial.get("name") != combo_id:
-            errors.append(f"{combo['config']} trial.name must equal the combination id {combo_id!r}.")
+        # A config may leave trial.name out, as the customer template does, so the
+        # verifier derives the trial name. A name it does set must be the combination id.
+        if "name" in trial and trial.get("name") != combo_id:
+            errors.append(
+                f"{combo['config']} trial.name must equal the combination id {combo_id!r} or be left out."
+            )
         for field, expected in (("robot", combo["robot"]), ("sim", combo["sim"])):
             actual = _reference_id(trial.get(field))
             if actual != expected:
