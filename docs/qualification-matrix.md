@@ -59,7 +59,10 @@ pins in the workflow hold it:
   report-action v1.10.1, each pinned by full commit and release tag.
 
 Each combination's config names its robot, simulator, scenario, world and
-evaluators by exact version, in the same format as the template's config. The Go1
+evaluators by exact version, in the same format as the template's config. The G1
+config is the template's `.github/livingproof/verify.json` byte for byte and sets
+no `trial.name`, so its run is recorded under the name the verifier derives,
+`walk-hallway-playground-unitree-g1-mujoco`. The Go1
 and T1 configs also set the trial the robot repositories' own verifier configs run:
 the `playground` configuration, `duration_s` 27 and a forward
 `velocity_command` of 0.5 m/s.
@@ -103,8 +106,10 @@ never reported as a pass.
 ## Change the matrix
 
 1. Add or remove a combination in `qualification/matrix.json` and its config in
-   `qualification/configs/`. The config's `trial.name` is the combination
-   id, and its robot, simulator and scenario references match the matrix entry.
+   `qualification/configs/`. A config's `trial.name`, if it sets one, is the
+   combination id; it may leave the name out, as the customer template does, so
+   the verifier derives it. Its robot, simulator and scenario references match
+   the matrix entry.
 2. Update the exclusions so nothing is silently left out.
 3. Run `task verify`. The check in `tools/check.py` refuses a matrix that
    has no mock combination, no real combination, no stated exclusions, an

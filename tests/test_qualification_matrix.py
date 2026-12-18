@@ -129,6 +129,35 @@ class QualificationMatrixTests(unittest.TestCase):
         path.write_text(json.dumps(config), encoding="utf-8")
         self._assert_error("trial.name must equal the combination id 'mock-mock'")
 
+    def test_accepts_a_config_that_leaves_the_trial_name_out(self) -> None:
+        path, config = self._config("mock-mock")
+        del config["trial"]["name"]
+        path.write_text(json.dumps(config), encoding="utf-8")
+        self.assertEqual(repo_check.check_matrix(self.root), [])
+
+    def test_g1_config_is_the_customer_template_config_without_a_trial_name(self) -> None:
+        # The G1 slice runs verification-report-template's verify.json byte for byte
+        # (verification-report-template#46), which leaves the trial name to the verifier.
+        config = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
+        self.assertNotIn("name", config["trial"])
+        self.assertEqual(
+            config,
+            {
+                "format": "livingproof-verifier-config/2.0.0",
+                "trial": {
+                    "robot": "unitree-g1@5.0.15",
+                    "sim": "mujoco@9.3.12",
+                    "configuration": "playground",
+                    "scenario": "walk-hallway@0.2.0",
+                    "world": {"id": "hallway-open", "version": "0.2.0"},
+                },
+                "evaluators": [
+                    {"package": "livingproof-evaluator-run", "version": "3.1.22"},
+                    {"package": "livingproof-evaluator-scenario", "version": "2.2.10"},
+                ],
+            },
+        )
+
     def test_rejects_evaluator_without_exact_version(self) -> None:
         path, config = self._config("mock-mock")
         del config["evaluators"][0]["version"]
