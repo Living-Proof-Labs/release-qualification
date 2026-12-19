@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Minimal wrapper for the reusable human-evaluation intake Action
+# (livingproof-evaluator-mcp docs/human-review-submission.md). The trigger,
+# inputs, and repository permissions stay visible here; the intake logic lives
+# in the pinned released Action. Nothing here publishes, deploys, or changes a
+# saved run. Second-repository proof for livingproof-evaluator-mcp#33.
+name: Receive a human evaluation
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate without saving a review.
+        required: false
+        type: boolean
+        default: false
+      run_id:
+        description: Living Proof Results run ID
+        required: true
+        type: string
+      run_sha256:
+        description: SHA-256 of the saved run.json bytes shown to the reviewer
+        required: true
+        type: string
+      request_id:
+        description: Review request ID
+        required: true
+        type: string
+      verdict:
+        description: The user-approved verdict.
+        required: true
+        type: choice
+        options: [PASS, FAIL, ADVISORY]
+      rationale:
+        description: The user-approved rationale, saved verbatim.
+        required: true
+        type: string
+      assisting_client:
+        description: "Optional assisting client: dot, chatgpt, claude, grok, or antigravity."
+        required: false
+        type: string
+      review_bundle:
+        description: "Optional base64 ZIP: one Markdown review and small images."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@dc35ddcd728210e5a9ab65536bd72b8cee6fed7b # v2.9.1
