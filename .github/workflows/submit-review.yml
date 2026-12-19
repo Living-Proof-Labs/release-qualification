@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@5611548d1c598591c1db14bc604439af8dce30e5 # v2.10.0
         with:
-          public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports/history
+          public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports
           original-workflow: .github/workflows/qualify.yml
           site-prefix: qualification-report-site-
           report-layout: shared

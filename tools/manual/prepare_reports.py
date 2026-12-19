@@ -4,9 +4,11 @@
 The manual build calls this before rendering. With a GitHub token it loads the
 recent Qualify results from the default branch with
 livingproof-results-github-actions, assembles them into one static viewer with
-livingproof-reporter, and writes a summary page beside it. Without a token, or
-offline, it writes the same summary page with a placeholder so local builds
-still work. Set QUALIFICATION_HISTORY=required (as CI does) to fail instead of
+livingproof-reporter (through livingproof-evaluator-mcp's review_history), and
+places that standalone viewer directly at docs/reports/index.html, the same way
+verification-report-template publishes its report. Without a token, or offline,
+it writes a short placeholder page there instead so local builds still work.
+Set QUALIFICATION_HISTORY=required (as CI does) to fail instead of
 falling back, so a broken history never publishes silently.
 """
 
@@ -33,10 +35,13 @@ QUALIFY_WORKFLOW = "qualify.yml"
 SUBMIT_REVIEW_WORKFLOW = "submit-review.yml"
 RESULTS_PREFIX = "livingproof-results-"
 REVIEW_SITE_PREFIX = "qualification-report-site-"
-PUBLIC_HISTORY_ROOT = "https://docs.livingprooflabs.com/release-qualification/docs/reports/history"
+PUBLIC_REPORTS_ROOT = "https://docs.livingprooflabs.com/release-qualification/docs/reports"
 DEFAULT_LIMIT = 50
 MODES = ("auto", "required", "offline")
-VIEWER_DIR = "history"
+# Earlier publications served the viewer under docs/reports/history/. Keep that
+# path as a client-side redirect so existing links, including #run= deep links
+# and run/<id>/ review entry pages, still land on the viewer.
+LEGACY_VIEWER_DIR = "history"
 
 Runner = Callable[[Sequence[str], dict[str, str]], str]
 
@@ -47,7 +52,7 @@ class HistoryError(RuntimeError):
 
 @dataclass
 class History:
-    """What the summary page shows."""
+    """What was prepared under docs/reports/."""
 
     status: str  # "live", "empty" or "placeholder"
     note: str
@@ -134,15 +139,21 @@ def load_history(
     runner(
         [sys.executable, "-m", "livingproof_evaluator_mcp.review_history",
          "--repo", repository, "--results-dir", str(results),
-         "--output", str(output / VIEWER_DIR),
-         "--public-report-root", PUBLIC_HISTORY_ROOT,
+         "--output", str(work / "viewer"),
+         "--public-report-root", PUBLIC_REPORTS_ROOT,
          "--submission-workflow", submission_workflow,
          "--original-workflow", f".github/workflows/{QUALIFY_WORKFLOW}",
          "--site-prefix", REVIEW_SITE_PREFIX],
         env,
     )
-    if not (output / VIEWER_DIR / "index.html").is_file():
+    viewer = work / "viewer"
+    if not (viewer / "index.html").is_file():
         raise HistoryError("livingproof_evaluator_mcp.review_history wrote no index.html")
+    for item in sorted(viewer.iterdir()):
+        if item.name == LEGACY_VIEWER_DIR:
+            raise HistoryError(f"the assembled viewer already contains a {LEGACY_VIEWER_DIR}/ directory")
+        shutil.move(str(item), str(output / item.name))
+    write_legacy_redirects(output)
     runs = sorted(index.get("runs") or [], key=lambda r: str(r.get("started_at", "")), reverse=True)
     return History(
         status="live",
@@ -153,124 +164,45 @@ def load_history(
     )
 
 
-def _artifact_for(run_id: str, artifacts: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
-    for name, item in artifacts.items():
-        if name.startswith(RESULTS_PREFIX + run_id + "-"):
-            return item
-    return None
+def _redirect_page(target: str, title: str = "Qualification report history") -> str:
+    """A standalone redirect that keeps the query string and #fragment."""
+    safe = html.escape(target, quote=True)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{html.escape(title)}</title>
+  <link rel="canonical" href="{safe}">
+  <script>
+    location.replace("{safe}" + location.search + location.hash);
+  </script>
+  <noscript><meta http-equiv="refresh" content="0; url={safe}"></noscript>
+</head>
+<body>
+<p>The qualification report history moved to <a href="{safe}">{safe}</a>.</p>
+</body>
+</html>
+"""
 
 
-def _code(value: object) -> str:
-    return f"<code>{html.escape(str(value))}</code>"
-
-
-def render_summary(
-    history: History,
-    last_passing: dict[str, Any] | None,
-    repository: str,
-) -> str:
-    """Render docs/reports/index.html: last passing set, then run history."""
-    repo_url = f"https://github.com/{repository}"
-    runs_url = f"{repo_url}/actions/workflows/{QUALIFY_WORKFLOW}"
-    parts: list[str] = []
-
-    parts.append("<h2>Last passing set</h2>")
-    if last_passing:
-        run = last_passing.get("run") or {}
-        image = last_passing.get("image") or {}
-        commit = str(last_passing.get("commit", ""))
-        parts.append("<ul>")
-        parts.append(
-            f'<li>Qualify run: <a href="{html.escape(str(run.get("url", runs_url)))}">'
-            f'{html.escape(str(run.get("id", "")))}</a></li>'
-        )
-        parts.append(
-            f'<li>Repository commit: <a href="{repo_url}/commit/{html.escape(commit)}">'
-            f"{_code(commit[:12])}</a></li>"
-        )
-        parts.append(f"<li>Runtime image: {_code(image.get('ref', ''))}</li>")
-        parts.append(f"<li>Verifier version: {_code(last_passing.get('verifier_version', ''))}</li>")
-        packages = ", ".join(str(p) for p in last_passing.get("packages") or []) or "none"
-        parts.append(f"<li>Packages: {_code(packages)}</li>")
-        parts.append("</ul>")
-        parts.append(
-            "<table><thead><tr><th>Combination</th><th>Robot</th><th>Simulator</th>"
-            "<th>Scenario</th><th>Verdict</th><th>Run</th></tr></thead><tbody>"
-        )
-        for combo in last_passing.get("combinations") or []:
-            run_id = str(combo.get("run_id", ""))
-            in_viewer = history.status == "live" and any(r.get("id") == run_id for r in history.runs)
-            run_cell = (
-                f'<a href="{VIEWER_DIR}/index.html#run={html.escape(run_id)}">{_code(run_id)}</a>'
-                if in_viewer
-                else _code(run_id)
+def write_legacy_redirects(output: Path) -> None:
+    """Redirect the former docs/reports/history/ viewer paths to docs/reports/."""
+    legacy = output / LEGACY_VIEWER_DIR
+    legacy.mkdir()
+    (legacy / "index.html").write_text(_redirect_page("../index.html"), encoding="utf-8")
+    runs = output / "run"
+    if runs.is_dir():
+        for run_dir in sorted(p for p in runs.iterdir() if (p / "index.html").is_file()):
+            target = legacy / "run" / run_dir.name
+            target.mkdir(parents=True)
+            (target / "index.html").write_text(
+                _redirect_page(f"../../../run/{run_dir.name}/index.html"), encoding="utf-8"
             )
-            parts.append(
-                "<tr>"
-                f"<td>{_code(combo.get('id', ''))}</td>"
-                f"<td>{html.escape(str(combo.get('robot', '')))}</td>"
-                f"<td>{html.escape(str(combo.get('sim', '')))}</td>"
-                f"<td>{html.escape(str(combo.get('scenario', '')))}</td>"
-                f"<td>{html.escape(str(combo.get('verdict', '')))}</td>"
-                f"<td>{run_cell}</td>"
-                "</tr>"
-            )
-        parts.append("</tbody></table>")
-        parts.append(
-            f'<p><a href="{repo_url}/blob/main/qualification/last-passing.json">'
-            "Recorded <code>qualification/last-passing.json</code></a></p>"
-        )
-    else:
-        parts.append("<p>No last passing set is recorded yet.</p>")
 
-    parts.append("<h2>Qualification run history</h2>")
-    parts.append(f'<p class="meta">{html.escape(history.note)}</p>')
-    if history.status == "live":
-        parts.append(
-            f'<p><a href="{VIEWER_DIR}/index.html">Open the report viewer</a> · '
-            f'<a href="{VIEWER_DIR}/index.json">index.json</a></p>'
-        )
-        parts.append(
-            "<table><thead><tr><th>Started</th><th>Combination</th><th>Verdict</th>"
-            "<th>Run ID</th><th>Commit</th><th>Workflow run</th></tr></thead><tbody>"
-        )
-        for entry in history.runs:
-            run_id = str(entry.get("id", ""))
-            item = _artifact_for(run_id, history.artifacts) or {}
-            wf_run = item.get("workflow_run_id")
-            sha = str(item.get("head_sha", ""))
-            wf_cell = (
-                f'<a href="{repo_url}/actions/runs/{html.escape(str(wf_run))}">'
-                f"{html.escape(str(wf_run))}</a>"
-                if wf_run
-                else ""
-            )
-            sha_cell = (
-                f'<a href="{repo_url}/commit/{html.escape(sha)}">{_code(sha[:12])}</a>' if sha else ""
-            )
-            parts.append(
-                "<tr>"
-                f"<td>{html.escape(str(entry.get('started_at', '')))}</td>"
-                f"<td>{_code((entry.get('trial') or {}).get('name', ''))}</td>"
-                f"<td>{html.escape(str(entry.get('verdict', '')))}</td>"
-                f'<td><a href="{VIEWER_DIR}/index.html#run={html.escape(run_id)}">{_code(run_id)}</a></td>'
-                f"<td>{sha_cell}</td>"
-                f"<td>{wf_cell}</td>"
-                "</tr>"
-            )
-        parts.append("</tbody></table>")
-        if history.more_available:
-            parts.append(
-                '<p class="meta">Older runs exist; this page lists the most recent ones.</p>'
-            )
-    parts.append(
-        f'<p>All Qualify runs, including failed combinations and pull request runs: '
-        f'<a href="{runs_url}">{QUALIFY_WORKFLOW} workflow runs</a>. Results artifacts '
-        "expire after their retention period, so the recorded last passing set is the "
-        "permanent record.</p>"
-    )
 
-    body = "\n".join(parts)
+def render_placeholder(history: History) -> str:
+    """Render a short standalone page when the viewer is not built (local builds)."""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -278,19 +210,14 @@ def render_summary(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Qualification report history</title>
   <style>
-    body {{ font-family: system-ui, -apple-system, sans-serif; max-width: 64rem; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.5; color: #1f2328; }}
-    table {{ border-collapse: collapse; width: 100%; margin: 0.75rem 0 1.5rem; font-size: 0.92rem; }}
-    th, td {{ border: 1px solid #d0d7de; padding: 0.4rem 0.6rem; text-align: left; }}
-    th {{ background: #f6f8fa; }}
-    code {{ font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.88em; }}
+    body {{ font-family: system-ui, -apple-system, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.5; color: #1f2328; }}
     .meta {{ color: #57606a; }}
   </style>
 </head>
 <body>
-<p><a href="../../index.html">Release qualification manual</a> ·
-<a href="../qualification-history.html">About this history</a></p>
 <h1>Qualification report history</h1>
-{body}
+<p class="meta">{html.escape(history.note)}</p>
+<p>The published page is the standalone report viewer for the recent Qualify results.</p>
 </body>
 </html>
 """
@@ -330,7 +257,11 @@ def prepare(
                 if mode == "required":
                     raise
                 print(f"prepare_reports: falling back to a placeholder: {exc}", file=sys.stderr)
-                shutil.rmtree(output / VIEWER_DIR, ignore_errors=True)
+                for item in output.iterdir():
+                    if item.is_dir():
+                        shutil.rmtree(item, ignore_errors=True)
+                    else:
+                        item.unlink()
                 history = History(
                     status="placeholder",
                     note="The live history could not be loaded for this build.",
@@ -341,9 +272,8 @@ def prepare(
         (output / "last-passing.json").write_text(
             json.dumps(last_passing, indent=2) + "\n", encoding="utf-8"
         )
-    (output / "index.html").write_text(
-        render_summary(history, last_passing, repository), encoding="utf-8"
-    )
+    if history.status != "live":
+        (output / "index.html").write_text(render_placeholder(history), encoding="utf-8")
     print(f"prepare_reports: {history.status} history with {len(history.runs)} run(s) in {output}")
     return history
 

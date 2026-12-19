@@ -50,11 +50,21 @@ def test_report_history_is_published_and_linked() -> None:
         assert 'href="public-history-qualification.html"' in text, page
     index_page = (HTML / "index.html").read_text(encoding="utf-8")
     assert 'href="docs/reports/index.html"' in index_page
-    summary = (HTML / "docs/reports/index.html").read_text(encoding="utf-8")
-    assert "Qualification report history" in summary
-    if 'href="history/index.html"' in summary:
-        for rel in ("index.html", "index.json", ".nojekyll"):
-            assert (HTML / "docs/reports/history" / rel).exists(), f"missing viewer file {rel}"
+    reports = HTML / "docs/reports/index.html"
+    landing = reports.read_text(encoding="utf-8")
+    # No unstyled summary wrapper sits in front of the viewer.
+    assert "Open the report viewer" not in landing
+    assert "Last passing set" not in landing
+    viewer = (HTML / "docs/reports/index.json").exists()
+    if viewer:
+        # docs/reports/index.html is the standalone Reporter viewer itself.
+        assert "capability report" in landing
+        for rel in ("index.json", ".nojekyll", "style.css", "app.js"):
+            assert (HTML / "docs/reports" / rel).exists(), f"missing viewer file {rel}"
+        legacy = (HTML / "docs/reports/history/index.html").read_text(encoding="utf-8")
+        assert 'location.replace("../index.html" + location.search + location.hash)' in legacy
+    else:
+        assert "Qualification report history" in landing
 
 
 def test_every_local_link_resolves() -> None:

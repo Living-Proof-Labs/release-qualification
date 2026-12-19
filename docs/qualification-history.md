@@ -5,11 +5,13 @@
 Review the qualifying results here:
 **[Qualification report history](reports/index.html)**.
 
-The history page lists the recorded last passing set and the recent
-[Qualify](qualification-matrix.md#when-it-runs) results from `main`, with a
-link from every run to the assembled report viewer. It is rebuilt each time the
-manual is published: on every release, and whenever a Qualify run on `main`
-finishes.
+The history page is the standalone report viewer for the recent
+[Qualify](qualification-matrix.md#when-it-runs) results from `main`, the same
+viewer that `verification-report-template` publishes, served directly without a
+summary page in front of it. It is rebuilt each time the manual is published: on
+every release, and whenever a Qualify run on `main` finishes. Earlier
+publications served the viewer under `docs/reports/history/`; that address now
+redirects to `docs/reports/index.html` and keeps `#run=` deep links.
 
 ## Last passing set
 
@@ -17,9 +19,8 @@ finishes.
 permanent record of the most recent baseline run in which every combination
 passed. A person records it from the Qualify proposal by pull request, as
 [Record the last passing set](qualification-matrix.md#record-the-last-passing-set)
-describes. The history page summarizes it: the repository commit and Qualify
-run, the runtime image, the verifier version and packages, and each
-combination's run and verdict.
+describes. It stays committed in the repository, including after results
+artifacts expire; the report viewer does not repeat it.
 
 ## How the history is built
 
@@ -30,17 +31,21 @@ rendering the manual:
 1. `livingproof-results-github-actions list` and `load` fetch the recent
    `livingproof-results-*` artifacts that the Qualify workflow saved on the
    default branch.
-2. `livingproof-reporter assemble` turns them into one static report viewer
-   under `docs/reports/history/`.
-3. The script writes `docs/reports/index.html`, the summary above, and a copy of
-   the last passing set. The build passes `docs/reports/` through into the
-   published manual unchanged.
+2. `livingproof-evaluator-mcp`'s `review_history` overlays accepted review
+   revisions and assembles them with `livingproof-reporter` into one static
+   report viewer.
+3. The script places that viewer directly at `docs/reports/`, so
+   `docs/reports/index.html` is the viewer, adds redirects under
+   `docs/reports/history/` for the former address, and copies the last passing
+   set beside it as `docs/reports/last-passing.json`. The build passes
+   `docs/reports/` through into the published manual unchanged, outside the
+   manual's own layout.
 
 In continuous integration the build sets `QUALIFICATION_HISTORY=required`, so a
 history that cannot be loaded fails the build rather than publishing a
 placeholder. A local build without `GH_TOKEN`, or with
-`QUALIFICATION_HISTORY=offline`, writes the summary with a placeholder instead
-of the viewer.
+`QUALIFICATION_HISTORY=offline`, writes a short
+placeholder instead of the viewer.
 
 Results artifacts expire after their retention period, so the history shows the
 runs that are still stored; failed combinations and pull request runs stay in the

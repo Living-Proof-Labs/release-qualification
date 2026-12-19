@@ -57,8 +57,13 @@ class FakeTools:
         if command == "livingproof_evaluator_mcp.review_history":
             out = Path(args[args.index("--output") + 1])
             out.mkdir(parents=True)
-            (out / "index.html").write_text("<html>viewer</html>", encoding="utf-8")
+            (out / "index.html").write_text("<html><title>Living Proof Labs capability report</title>viewer</html>", encoding="utf-8")
             (out / "index.json").write_text("{}", encoding="utf-8")
+            (out / "style.css").write_text("", encoding="utf-8")
+            for run in self.runs:
+                page = out / "run" / run["id"]
+                page.mkdir(parents=True)
+                (page / "index.html").write_text("run page", encoding="utf-8")
             return str(out)
         raise AssertionError(f"unexpected command {args}")
 
@@ -90,7 +95,8 @@ class PrepareReportsTests(unittest.TestCase):
         )
         history_args = tools.calls[2][0]
         self.assertEqual(history_args[history_args.index("--repo") + 1], "Living-Proof-Labs/release-qualification")
-        self.assertEqual(history_args[history_args.index("--public-report-root") + 1], prepare_reports.PUBLIC_HISTORY_ROOT)
+        self.assertEqual(history_args[history_args.index("--public-report-root") + 1], prepare_reports.PUBLIC_REPORTS_ROOT)
+        self.assertFalse(prepare_reports.PUBLIC_REPORTS_ROOT.endswith("/history"))
         self.assertEqual(
             history_args[history_args.index("--submission-workflow") + 1],
             "https://github.com/Living-Proof-Labs/release-qualification/actions/workflows/submit-review.yml",
@@ -105,26 +111,29 @@ class PrepareReportsTests(unittest.TestCase):
             self.assertNotIn("--include-pull-requests", args)
         self.assertEqual(load_args[load_args.index("--limit") + 1], str(prepare_reports.DEFAULT_LIMIT))
         self.assertTrue(all(env.get("GH_TOKEN") == "t" for _, env in tools.calls))
-        self.assertTrue((self.out / "history/index.html").is_file())
+        # The viewer itself is docs/reports/index.html, with no summary page in front.
         page = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(page, "<html><title>Living Proof Labs capability report</title>viewer</html>")
+        self.assertTrue((self.out / "index.json").is_file())
+        self.assertTrue((self.out / "style.css").is_file())
+        self.assertNotIn("Last passing set", page)
+        self.assertNotIn("Open the report viewer", page)
+        # The former docs/reports/history/ address redirects, keeping #run= deep links.
+        legacy = (self.out / "history/index.html").read_text(encoding="utf-8")
+        self.assertIn('location.replace("../index.html" + location.search + location.hash)', legacy)
         for run_id in (RUN_A, RUN_B):
-            self.assertIn(f'href="history/index.html#run={run_id}"', page)
-        self.assertIn("actions/runs/50006281429", page)
-        self.assertIn('href="history/index.html"', page)
-        # Newest first.
-        self.assertLess(page.index("g1-mujoco-walk-hallway</code></td><td>PASS"), page.index("mock-mock</code></td><td>PASS"))
+            self.assertTrue((self.out / "run" / run_id / "index.html").is_file())
+            moved = (self.out / "history/run" / run_id / "index.html").read_text(encoding="utf-8")
+            self.assertIn(f'"../../../run/{run_id}/index.html" + location.search + location.hash', moved)
 
-    def test_summarizes_the_recorded_last_passing_set(self) -> None:
+    def test_copies_the_recorded_last_passing_set_beside_the_viewer(self) -> None:
         self._prepare({"GH_TOKEN": "t"})
         recorded = json.loads((ROOT / "qualification/last-passing.json").read_text(encoding="utf-8"))
         copied = json.loads((self.out / "last-passing.json").read_text(encoding="utf-8"))
         self.assertEqual(copied, recorded)
+        # The recorded set is no longer rendered as a summary table in front of the viewer.
         page = (self.out / "index.html").read_text(encoding="utf-8")
-        self.assertIn("Last passing set", page)
-        self.assertIn(recorded["run"]["url"], page)
-        self.assertIn(recorded["image"]["ref"], page)
-        for combo in recorded["combinations"]:
-            self.assertIn(combo["id"], page)
+        self.assertNotIn("Last passing set", page)
 
     def test_without_a_token_auto_writes_a_placeholder_and_calls_nothing(self) -> None:
         tools = FakeTools()
@@ -134,7 +143,7 @@ class PrepareReportsTests(unittest.TestCase):
         self.assertFalse((self.out / "history").exists())
         page = (self.out / "index.html").read_text(encoding="utf-8")
         self.assertIn("Built without a GitHub token", page)
-        self.assertIn("actions/workflows/qualify.yml", page)
+        self.assertIn("standalone report viewer", page)
         self.assertNotIn("history/index.html", page)
 
     def test_required_without_a_token_fails(self) -> None:
@@ -153,6 +162,8 @@ class PrepareReportsTests(unittest.TestCase):
                 history = self._prepare({"GH_TOKEN": "t"}, FakeTools(fail=failing))
                 self.assertEqual(history.status, "placeholder")
                 self.assertFalse((self.out / "history").exists())
+                self.assertFalse((self.out / "run").exists())
+                self.assertFalse((self.out / "style.css").exists())
                 self.assertIn("could not be loaded", (self.out / "index.html").read_text(encoding="utf-8"))
 
     def test_required_fails_when_a_tool_fails(self) -> None:
@@ -178,14 +189,11 @@ class PrepareReportsTests(unittest.TestCase):
         self.assertFalse((self.out / "stale.html").exists())
         self.assertTrue((self.out / "index.html").is_file())
 
-    def test_escapes_untrusted_run_fields(self) -> None:
-        runs = [{"id": RUN_A, "verdict": "<b>PASS</b>", "trial": {"name": "<script>x</script>"},
-                 "started_at": "2026"}]
-        self._prepare({"GH_TOKEN": "t"}, FakeTools(runs=runs))
-        page = (self.out / "index.html").read_text(encoding="utf-8")
+    def test_placeholder_escapes_the_note(self) -> None:
+        history = prepare_reports.History(status="placeholder", note="<script>x</script>")
+        page = prepare_reports.render_placeholder(history)
         self.assertNotIn("<script>x</script>", page)
         self.assertIn("&lt;script&gt;x&lt;/script&gt;", page)
-        self.assertIn("&lt;b&gt;PASS&lt;/b&gt;", page)
 
     def test_main_returns_nonzero_on_a_required_failure(self) -> None:
         with mock.patch.dict("os.environ", {"QUALIFICATION_HISTORY": "required"}, clear=True):

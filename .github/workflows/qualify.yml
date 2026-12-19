@@ -99,7 +99,7 @@ jobs:
         with:
           report: ${{ runner.temp }}/livingproof-report
           output: ${{ runner.temp }}/livingproof-review-report
-          public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports/history
+          public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports
           submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml
           image: ${{ env.RUNTIME }}
           artifact-name: qualification-${{ needs.plan.outputs.label }}-review-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
