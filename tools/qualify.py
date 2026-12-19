@@ -337,7 +337,8 @@ def check_observation(
     if verdict not in allowed:
         raise QualifyError(
             f"Observation verdict is {verdict!r}; expected one of {list(allowed)} "
-            "(missing, INCONCLUSIVE, or errored results stay distinct from measured PASS/FAIL or UNSUPPORTED verdicts)."
+            "(missing, INCONCLUSIVE, or errored results stay distinct from measured PASS/FAIL "
+            "verdicts or pre-trial UNSUPPORTED results)."
         )
     _require_nonempty_str(run, "provenance.verifier_version")
     commit = _require_nonempty_str(run, "provenance.commit")
@@ -645,7 +646,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_obs = sub.add_parser(
         "check-observation",
-        help="Confirm an observation run recorded decodable evidence, passing run integrity, and a PASS/FAIL verdict.",
+        help="Confirm an observation run recorded PASS/FAIL with passing run integrity, or UNSUPPORTED with an unmet required precondition.",
     )
     p_obs.add_argument("--run-json", required=True)
     p_obs.add_argument("--combination", required=True, help="The observation matrix entry as JSON.")

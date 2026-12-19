@@ -616,39 +616,96 @@ class ObservationTests(RepositoryCopy):
         self.assertEqual(summary["verdict"], "UNSUPPORTED")
         self.assertIsNone(summary["integrity_verdict"])
         self.assertEqual(summary["evaluators"], [])
-        self.assertEqual(summary["preconditions"][0]["name"], "scenario_supported")
+        self.assertEqual(
+            summary["preconditions"],
+            [
+                {
+                    "name": "scenario_supported",
+                    "met": False,
+                    "detail": "not listed in robot manifest scenarios",
+                }
+            ],
+        )
 
-        bad_cases: list[tuple[dict, str]] = []
+        mixed = dict(
+            doc,
+            preconditions=[
+                {"name": "fits_width", "met": True},
+                {"name": "hint", "met": False, "required": False},
+                {"name": "scenario_supported", "met": False, "required": True},
+            ],
+        )
+        mixed_summary = qualify.check_observation(self.root, mixed, combo)
+        self.assertEqual(
+            mixed_summary["preconditions"],
+            [{"name": "scenario_supported", "met": False}],
+        )
+
+        bad_cases: list[tuple[str, dict, str]] = []
 
         with_evals = dict(doc, evaluators=self.obs_run()["evaluators"])
-        bad_cases.append((with_evals, "no evaluator results"))
+        bad_cases.append(("with-evaluators", with_evals, "no evaluator results"))
+
+        missing_evals = {k: v for k, v in doc.items() if k != "evaluators"}
+        bad_cases.append(("missing-evaluators", missing_evals, "no evaluator results"))
 
         missing_pre = {k: v for k, v in doc.items() if k != "preconditions"}
-        bad_cases.append((missing_pre, "preconditions' list"))
+        bad_cases.append(("missing-preconditions", missing_pre, "preconditions' list"))
+
+        non_list_pre = dict(doc, preconditions={"name": "scenario_supported", "met": False})
+        bad_cases.append(("non-list-preconditions", non_list_pre, "preconditions' list"))
+
+        empty_pre = dict(doc, preconditions=[])
+        bad_cases.append(("empty-preconditions", empty_pre, "at least one unmet required precondition"))
 
         all_met = dict(doc, preconditions=[{"name": "scenario_supported", "met": True}])
-        bad_cases.append((all_met, "at least one unmet required precondition"))
+        bad_cases.append(("all-met", all_met, "at least one unmet required precondition"))
 
         optional_unmet = dict(
             doc, preconditions=[{"name": "hint", "met": False, "required": False}]
         )
-        bad_cases.append((optional_unmet, "at least one unmet required precondition"))
+        bad_cases.append(("optional-unmet", optional_unmet, "at least one unmet required precondition"))
+
+        non_obj = dict(doc, preconditions=["scenario_supported"])
+        bad_cases.append(("non-object-entry", non_obj, "must be JSON objects"))
+
+        blank_name = dict(doc, preconditions=[{"name": " ", "met": False}])
+        bad_cases.append(("blank-name", blank_name, "non-empty 'name'"))
 
         bad_bool = dict(doc, preconditions=[{"name": "scenario_supported", "met": "false"}])
-        bad_cases.append((bad_bool, "'met' must be a boolean"))
+        bad_cases.append(("string-met", bad_bool, "'met' must be a boolean"))
+
+        int_met = dict(doc, preconditions=[{"name": "scenario_supported", "met": 0}])
+        bad_cases.append(("int-met", int_met, "'met' must be a boolean"))
+
+        none_met = dict(doc, preconditions=[{"name": "scenario_supported", "met": None}])
+        bad_cases.append(("none-met", none_met, "'met' must be a boolean"))
 
         bad_req = dict(
             doc, preconditions=[{"name": "scenario_supported", "met": False, "required": "yes"}]
         )
-        bad_cases.append((bad_req, "'required' must be a boolean"))
+        bad_cases.append(("string-required", bad_req, "'required' must be a boolean"))
+
+        none_req = dict(
+            doc, preconditions=[{"name": "scenario_supported", "met": False, "required": None}]
+        )
+        bad_cases.append(("none-required", none_req, "'required' must be a boolean"))
 
         bad_detail = dict(
             doc, preconditions=[{"name": "scenario_supported", "met": False, "detail": "   "}]
         )
-        bad_cases.append((bad_detail, "'detail' must be a non-empty string"))
+        bad_cases.append(("blank-detail", bad_detail, "'detail' must be a non-empty string"))
 
-        for bad, message in bad_cases:
-            with self.subTest(message=message), self.assertRaisesRegex(qualify.QualifyError, message):
+        none_detail = dict(
+            doc, preconditions=[{"name": "scenario_supported", "met": False, "detail": None}]
+        )
+        bad_cases.append(("none-detail", none_detail, "'detail' must be a non-empty string"))
+
+        bad_prov = dict(doc, provenance=dict(doc["provenance"], commit="bad"))
+        bad_cases.append(("bad-provenance", bad_prov, "40-character lowercase hex commit"))
+
+        for case, bad, message in bad_cases:
+            with self.subTest(case=case), self.assertRaisesRegex(qualify.QualifyError, message):
                 qualify.check_observation(self.root, bad, combo)
 
     def test_build_evidence_rejects_invalid_lane_and_candidate_observation(self) -> None:

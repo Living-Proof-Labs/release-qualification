@@ -47,17 +47,21 @@ and cannot enter public report History. Rejected raw output is kept only under
 the non-History `qualification-baseline-observation-failed-*` artifact prefix.
 
 `check-observation` confirms a decodable `run.json`, matching scenario and world
-identity (with SHA-256 digests), complete provenance, passing
-`livingproof-run-integrity`, a recorded `PASS` or `FAIL` verdict from at least
-one other evaluator, and a top-level verdict consistent with the evaluators.
-Trusted measured `FAIL` verdicts exit 0 from `Verify`, pass
-`check-observation`, and publish unchanged while staying out of
-`qualification/last-passing.json`. System errors (including runs that leave no
-`run_id` or `run_json`, unless cancelled) still run `check-observation`, which
-exits 2 and skips all publication and evidence steps while retaining raw output
-under the failed artifact prefix; recorded `INCONCLUSIVE` verdicts,
-missing/malformed evidence, mismatched provenance, or integrity failures also
-fail `check-observation`.
+identity (with SHA-256 digests), and complete provenance. For measured runs it
+requires passing `livingproof-run-integrity`, a recorded `PASS` or `FAIL` verdict
+from at least one other evaluator, and a top-level verdict consistent with the
+evaluators. For pre-trial exits it accepts `UNSUPPORTED` only when
+`evaluators` is empty (`[]`) and `preconditions` records at least one unmet
+required precondition (`met: false`, `required` omitted or `true`).
+Trusted measured `FAIL` verdicts and valid pre-trial `UNSUPPORTED` results exit
+0 from `Verify`, pass `check-observation`, and publish unchanged while staying
+out of `qualification/last-passing.json`. System errors (including runs that
+leave no `run_id` or `run_json`, unless cancelled) still run
+`check-observation`, which exits 2 and skips all publication and evidence steps
+while retaining raw output under the failed artifact prefix; recorded
+`INCONCLUSIVE` verdicts, `UNSUPPORTED` runs with evaluators or without an unmet
+required precondition, missing/malformed evidence, mismatched provenance, or
+integrity failures also fail `check-observation`.
 
 | Id | Robot | Simulator | Scenario | Why it is in observations |
 | --- | --- | --- | --- | --- |
