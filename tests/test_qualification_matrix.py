@@ -65,8 +65,8 @@ class QualificationMatrixTests(unittest.TestCase):
         for combo in matrix["combinations"]:
             self.assertNotIn("packages", combo)
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
-        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.18"),
-                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.16")):
+        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.20"),
+                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.19")):
             config = json.loads((ROOT / f"qualification/configs/{combo_id}.json").read_text(encoding="utf-8"))
             trial = config["trial"]
             self.assertEqual(trial["robot"], robot)
@@ -136,8 +136,10 @@ class QualificationMatrixTests(unittest.TestCase):
         self.assertEqual(repo_check.check_matrix(self.root), [])
 
     def test_g1_config_is_the_customer_template_config_without_a_trial_name(self) -> None:
-        # The G1 slice runs verification-report-template's verify.json byte for byte
+        # The G1 slice runs the same trial as verification-report-template's verify.json
         # (verification-report-template#46), which leaves the trial name to the verifier.
+        # livingproof 17.6.3 ships newer G1, MuJoCo and evaluator versions than the
+        # template's config names, so only those exact versions differ from it.
         config = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
         self.assertEqual(
@@ -145,15 +147,15 @@ class QualificationMatrixTests(unittest.TestCase):
             {
                 "format": "livingproof-verifier-config/2.0.0",
                 "trial": {
-                    "robot": "unitree-g1@5.0.15",
-                    "sim": "mujoco@9.3.12",
+                    "robot": "unitree-g1@5.0.17",
+                    "sim": "mujoco@9.3.14",
                     "configuration": "playground",
                     "scenario": "walk-hallway@0.2.0",
                     "world": {"id": "hallway-open", "version": "0.2.0"},
                 },
                 "evaluators": [
-                    {"package": "livingproof-evaluator-run", "version": "3.1.22"},
-                    {"package": "livingproof-evaluator-scenario", "version": "2.2.10"},
+                    {"package": "livingproof-evaluator-run", "version": "3.1.26"},
+                    {"package": "livingproof-evaluator-scenario", "version": "2.2.14"},
                 ],
             },
         )

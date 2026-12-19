@@ -22,10 +22,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.3.3 image, which also ships the
+  # The stack under qualification: the released livingproof 17.6.3 image, which also ships the
   # Go1 and T1 robots (release-qualification#19).
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.3.3@sha256:cae9d26bf9205b892cfc9aaad76d93997c9c0a1ad163c6a9ebe2e66e010a28ad
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.6.3@sha256:a53c29b7afe05cb7db5eb95eb8c92b753ac9f5793e692eaadde2a0d59d5a73c9
 
 jobs:
   plan:
