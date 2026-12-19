@@ -89,8 +89,9 @@ names a listed combination or observation exactly.
 ## The stack under qualification
 
 The stack is the released livingproof 17.8.0 image, which ships the Go1 and
-Booster T1 robots alongside G1, adds `livingproof-scenario-parameters` 5.4.1 for
-round-trip scenario resolution, and locks `livingproof-verifier` 20.14.1,
+Booster T1 robots alongside G1, explicitly includes
+`livingproof-scenario-parameters` 5.4.1 (upgraded from 5.0.0) for round-trip
+scenario resolution, and locks `livingproof-verifier` 20.14.1,
 `livingproof-results` 4.8.1, `livingproof-reporter` 5.11.1 and
 `livingproof-evaluator-mcp` 2.11.1. The `env` block and the `uses:`
 pins in the workflow hold it:
@@ -106,8 +107,9 @@ pins in the workflow hold it:
   livingproof-evaluator-scenario 2.5.3, and for the mock run livingproof-robot
   4.0.17, livingproof-sim 5.1.19 and livingproof-evaluator 4.4.8. The verifier
   refuses a config whose version differs from the installed package;
-- verify-action v1.8.0, livingproof-results-github-actions v4.6.4 and
-  report-action v1.10.1, each pinned by full commit and release tag.
+- verify-action v1.8.0, livingproof-results-github-actions v4.6.4,
+  report-action v1.10.1 and attach-review-offer v2.11.0, each pinned by full
+  commit and release tag.
 
 Each combination's config names its robot, simulator, scenario, world and
 evaluators by exact version, in the same format as the template's config. The G1
@@ -121,7 +123,7 @@ and T1 configs also set the trial the robot repositories' own verifier configs r
 the `playground` configuration, `duration_s` 27 and a forward
 `velocity_command` of 0.5 m/s. The `walk-hallway-backward-return` observation
 configs set `duration_s` 54 and omit `command` per the scenario specification,
-because none of the three robot adapters yet drive backward return or declare
+and none of the three robot adapters yet drive backward return or declare
 `walk-hallway-backward-return` support in their robot manifest.
 
 ## When it runs

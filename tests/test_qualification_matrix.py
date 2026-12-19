@@ -56,6 +56,27 @@ class QualificationMatrixTests(unittest.TestCase):
             ["mock-mock", "g1-mujoco-walk-hallway", "go1-mujoco-walk-hallway", "t1-mujoco-walk-hallway"],
         )
 
+    def test_mock_config_matches_image_versions(self) -> None:
+        config = json.loads((ROOT / "qualification/configs/mock-mock.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            config,
+            {
+                "format": "livingproof-verifier-config/2.0.0",
+                "trial": {
+                    "name": "mock-mock",
+                    "robot": "mock@4.0.17",
+                    "sim": "mock@5.1.19",
+                },
+                "evaluators": [
+                    {
+                        "package": "livingproof-evaluator",
+                        "version": "4.4.8",
+                        "id": "mock-evaluator-pass",
+                    }
+                ],
+            },
+        )
+
     def test_go1_and_t1_run_from_the_image_with_the_robot_repositories_trial(self) -> None:
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         self.assertFalse(
