@@ -154,6 +154,30 @@
       "scenario": "walk-corner-turn-return",
       "config": "qualification/configs/t1-mujoco-walk-corner-turn-return.json",
       "purpose": "Corner-hallway turnaround-and-return observation on hallway-corner 0.3.0 (robot-capability-specs#66). Omits command per spec; robot adapter does not yet declare walk-corner-turn-return support."
+    },
+    {
+      "id": "g1-mujoco-walk-corner-backward-return",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-backward-return",
+      "config": "qualification/configs/g1-mujoco-walk-corner-backward-return.json",
+      "purpose": "Corner-hallway backward-return observation on hallway-corner 0.3.0 (robot-capability-specs#67). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
+    },
+    {
+      "id": "go1-mujoco-walk-corner-backward-return",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-backward-return",
+      "config": "qualification/configs/go1-mujoco-walk-corner-backward-return.json",
+      "purpose": "Corner-hallway backward-return observation on hallway-corner 0.3.0 (robot-capability-specs#67). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
+    },
+    {
+      "id": "t1-mujoco-walk-corner-backward-return",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-backward-return",
+      "config": "qualification/configs/t1-mujoco-walk-corner-backward-return.json",
+      "purpose": "Corner-hallway backward-return observation on hallway-corner 0.3.0 (robot-capability-specs#67). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
     }
   ],
   "exclusions": [
@@ -167,19 +191,19 @@
       "robot": "unitree-g1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, and walk-corner-turn-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane."
     },
     {
       "robot": "unitree-go1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, and walk-corner-turn-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane."
     },
     {
       "robot": "booster-t1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, and walk-corner-turn-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane."
     },
     {
       "robot": "unitree-go1",
