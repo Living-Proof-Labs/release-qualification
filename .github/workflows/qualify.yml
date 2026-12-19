@@ -94,6 +94,16 @@ jobs:
           # report-action: give each matrix job in the same run a different name.
           artifact-name: qualification-${{ needs.plan.outputs.label }}-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Attach review offer
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@5611548d1c598591c1db14bc604439af8dce30e5 # v2.10.0
+        with:
+          report: ${{ runner.temp }}/livingproof-report
+          output: ${{ runner.temp }}/livingproof-review-report
+          public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports/history
+          submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml
+          image: ${{ env.RUNTIME }}
+          artifact-name: qualification-${{ needs.plan.outputs.label }}-review-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       # verify-action sets no outputs when the verifier exits non-zero, so keep
       # whatever the verifier wrote for a failed combination.
       - name: Keep verifier output from a failed run

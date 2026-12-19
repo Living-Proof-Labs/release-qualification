@@ -10,6 +10,7 @@ click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
     # via
+    #   livingproof-evaluator-mcp
     #   livingproof-reporter
     #   livingproof-results
     #   livingproof-results-github-actions
@@ -30,14 +31,19 @@ jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
     # via jsonschema
-livingproof-reporter==5.7.0 \
-    --hash=sha256:5178bb400d8560bcbe81afe04c41faec3bf7a5ceba33f8a25adfee213ded83af \
-    --hash=sha256:993f9254de1d7d2763f728f3b6d2d36508c0a4603035e25180891cef5e1cb2a4
+livingproof-evaluator-mcp==2.10.0 \
+    --hash=sha256:4d07a83638399ff6c01045c96b04bc6b34c473e99e5443728334bdec1044d2ab \
+    --hash=sha256:53e5212013981cd6092aa4512c07feba4dfbe167bd743657cc2f33e5deb327b6
+    # via -r tools/manual/requirements.in
+livingproof-reporter==5.10.5 \
+    --hash=sha256:34d75567f10a0c3bc7f427e1c19627907b6c522a7283db314e323332ecb37712 \
+    --hash=sha256:9d4057b435f3f5cd3cbdb96fc173199f1a9e5df428bf320e4dd03c9e933ec78f
     # via -r tools/manual/requirements.in
 livingproof-results==4.7.0 \
     --hash=sha256:150960c9118f839e2ff0c6656c931e31559813dc6d4c697e9908ec1c9832abb1 \
     --hash=sha256:4140cecf8f6089f42598851ea36837745a191b17d6eb96f31d91043711f36a85
     # via
+    #   livingproof-evaluator-mcp
     #   livingproof-reporter
     #   livingproof-results-github-actions
 livingproof-results-github-actions==4.6.2 \
