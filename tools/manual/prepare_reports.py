@@ -30,7 +30,10 @@ REPORTS_DIR = ROOT / "docs/reports"
 LAST_PASSING = ROOT / "qualification/last-passing.json"
 DEFAULT_REPOSITORY = "Living-Proof-Labs/release-qualification"
 QUALIFY_WORKFLOW = "qualify.yml"
+SUBMIT_REVIEW_WORKFLOW = "submit-review.yml"
 RESULTS_PREFIX = "livingproof-results-"
+REVIEW_SITE_PREFIX = "qualification-report-site-"
+PUBLIC_HISTORY_ROOT = "https://docs.livingprooflabs.com/release-qualification/docs/reports/history"
 DEFAULT_LIMIT = 50
 MODES = ("auto", "required", "offline")
 VIEWER_DIR = "history"
@@ -127,13 +130,19 @@ def load_history(
     if not index_path.is_file():
         raise HistoryError("livingproof-results-github-actions load wrote no index.json")
     index = json.loads(index_path.read_text(encoding="utf-8"))
+    submission_workflow = f"https://github.com/{repository}/actions/workflows/{SUBMIT_REVIEW_WORKFLOW}"
     runner(
-        [tool("livingproof-reporter"), "assemble", "--results-dir", str(results),
-         "--output", str(output / VIEWER_DIR)],
+        [sys.executable, "-m", "livingproof_evaluator_mcp.review_history",
+         "--repo", repository, "--results-dir", str(results),
+         "--output", str(output / VIEWER_DIR),
+         "--public-report-root", PUBLIC_HISTORY_ROOT,
+         "--submission-workflow", submission_workflow,
+         "--original-workflow", f".github/workflows/{QUALIFY_WORKFLOW}",
+         "--site-prefix", REVIEW_SITE_PREFIX],
         env,
     )
     if not (output / VIEWER_DIR / "index.html").is_file():
-        raise HistoryError("livingproof-reporter assemble wrote no index.html")
+        raise HistoryError("livingproof_evaluator_mcp.review_history wrote no index.html")
     runs = sorted(index.get("runs") or [], key=lambda r: str(r.get("started_at", "")), reverse=True)
     return History(
         status="live",

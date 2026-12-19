@@ -3,11 +3,13 @@ name: Publish manual previews
 
 # Republishes the site (latest release manual plus open PR previews) after a
 # pull request's Verify run, which adds, refreshes or drops its pr/<number>/
-# preview, and after a Qualify run on main, which refreshes the published report
-# history without a new release. workflow_run always runs this file from main.
+# preview, after a Qualify run on main, which refreshes the published report
+# history without a new release, and after a successful human review on main,
+# which overlays the stacked revision onto the published history. workflow_run
+# always runs this file from main.
 on:
   workflow_run:
-    workflows: [Verify, Qualify]
+    workflows: [Verify, Qualify, Receive a human evaluation]
     types: [completed]
   workflow_dispatch:
 
@@ -22,9 +24,12 @@ jobs:
        (github.event.workflow_run.head_repository.full_name == github.repository &&
         ((github.event.workflow_run.name == 'Verify' &&
           github.event.workflow_run.event == 'pull_request') ||
-         (github.event.workflow_run.name == 'Qualify' &&
+         ((github.event.workflow_run.name == 'Qualify' ||
+           github.event.workflow_run.name == 'Receive a human evaluation') &&
           github.event.workflow_run.event != 'pull_request' &&
-          github.event.workflow_run.head_branch == 'main'))))
+          github.event.workflow_run.head_branch == 'main' &&
+          (github.event.workflow_run.name != 'Receive a human evaluation' ||
+           github.event.workflow_run.conclusion == 'success')))))
     permissions:
       contents: read
       actions: read
