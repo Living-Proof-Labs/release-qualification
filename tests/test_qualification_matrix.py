@@ -56,6 +56,27 @@ class QualificationMatrixTests(unittest.TestCase):
             ["mock-mock", "g1-mujoco-walk-hallway", "go1-mujoco-walk-hallway", "t1-mujoco-walk-hallway"],
         )
 
+    def test_mock_config_matches_image_versions(self) -> None:
+        config = json.loads((ROOT / "qualification/configs/mock-mock.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            config,
+            {
+                "format": "livingproof-verifier-config/2.0.0",
+                "trial": {
+                    "name": "mock-mock",
+                    "robot": "mock@4.0.17",
+                    "sim": "mock@5.1.19",
+                },
+                "evaluators": [
+                    {
+                        "package": "livingproof-evaluator",
+                        "version": "4.4.8",
+                        "id": "mock-evaluator-pass",
+                    }
+                ],
+            },
+        )
+
     def test_go1_and_t1_run_from_the_image_with_the_robot_repositories_trial(self) -> None:
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         self.assertFalse(
@@ -79,7 +100,7 @@ class QualificationMatrixTests(unittest.TestCase):
             self.assertEqual(trial["sim"], g1["trial"]["sim"])
             self.assertEqual(config["evaluators"], g1["evaluators"])
 
-    def test_checked_in_observations_have_all_six_corner_and_three_turn_return_runs(self) -> None:
+    def test_checked_in_observations_have_corner_and_round_trip_runs(self) -> None:
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         observations = matrix["observations"]
         self.assertEqual(
@@ -94,6 +115,9 @@ class QualificationMatrixTests(unittest.TestCase):
                 "g1-mujoco-walk-hallway-turn-return",
                 "go1-mujoco-walk-hallway-turn-return",
                 "t1-mujoco-walk-hallway-turn-return",
+                "g1-mujoco-walk-hallway-backward-return",
+                "go1-mujoco-walk-hallway-backward-return",
+                "t1-mujoco-walk-hallway-backward-return",
             ],
         )
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
@@ -106,6 +130,7 @@ class QualificationMatrixTests(unittest.TestCase):
             "walk-corner-left": ("walk-corner-left@0.3.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
             "walk-corner-right": ("walk-corner-right@0.2.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
             "walk-hallway-turn-return": ("walk-hallway-turn-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
+            "walk-hallway-backward-return": ("walk-hallway-backward-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
         }
         for obs in observations:
             config = json.loads((ROOT / obs["config"]).read_text(encoding="utf-8"))
