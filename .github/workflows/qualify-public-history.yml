@@ -22,7 +22,7 @@ permissions:
 
 env:
   # The released tools under qualification; keep in step with tools/manual/requirements.in.
-  RESULTS_VERSION: '4.7.0'
+  RESULTS_VERSION: '4.8.0'
   RESULTS_GITHUB_ACTIONS_VERSION: '4.6.2'
   REPORTER_VERSION: '5.10.5'
 

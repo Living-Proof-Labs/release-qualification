@@ -2,4 +2,4 @@ zensical==0.1.5
 pytest==8.4.2
 livingproof-results-github-actions==4.6.2
 livingproof-reporter==5.10.5
-livingproof-evaluator-mcp==2.10.0
+livingproof-evaluator-mcp==2.11.0

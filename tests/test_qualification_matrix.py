@@ -65,8 +65,8 @@ class QualificationMatrixTests(unittest.TestCase):
         for combo in matrix["combinations"]:
             self.assertNotIn("packages", combo)
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
-        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.20"),
-                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.19")):
+        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.22"),
+                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.20")):
             config = json.loads((ROOT / f"qualification/configs/{combo_id}.json").read_text(encoding="utf-8"))
             trial = config["trial"]
             self.assertEqual(trial["robot"], robot)
@@ -138,7 +138,7 @@ class QualificationMatrixTests(unittest.TestCase):
     def test_g1_config_is_the_customer_template_config_without_a_trial_name(self) -> None:
         # The G1 slice runs the same trial as verification-report-template's verify.json
         # (verification-report-template#46), which leaves the trial name to the verifier.
-        # livingproof 17.6.3 ships newer G1, MuJoCo and evaluator versions than the
+        # livingproof 17.7.0 ships newer G1, MuJoCo and evaluator versions than the
         # template's config names, so only those exact versions differ from it.
         config = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
