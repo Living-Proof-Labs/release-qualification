@@ -118,6 +118,9 @@ class QualificationMatrixTests(unittest.TestCase):
                 "g1-mujoco-walk-hallway-backward-return",
                 "go1-mujoco-walk-hallway-backward-return",
                 "t1-mujoco-walk-hallway-backward-return",
+                "g1-mujoco-walk-corner-turn-return",
+                "go1-mujoco-walk-corner-turn-return",
+                "t1-mujoco-walk-corner-turn-return",
             ],
         )
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
@@ -131,6 +134,7 @@ class QualificationMatrixTests(unittest.TestCase):
             "walk-corner-right": ("walk-corner-right@0.2.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
             "walk-hallway-turn-return": ("walk-hallway-turn-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
             "walk-hallway-backward-return": ("walk-hallway-backward-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
+            "walk-corner-turn-return": ("walk-corner-turn-return@0.1.0", {"id": "hallway-corner", "version": "0.3.0"}, 54, None),
         }
         for obs in observations:
             config = json.loads((ROOT / obs["config"]).read_text(encoding="utf-8"))
