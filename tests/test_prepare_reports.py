@@ -41,7 +41,7 @@ class FakeTools:
     def __call__(self, args: Sequence[str], env: dict[str, str]) -> str:
         args = list(args)
         self.calls.append((args, dict(env)))
-        command = args[1]
+        command = args[2] if args[1] == "-m" else args[1]
         if command == self.fail:
             raise prepare_reports.HistoryError(f"{command} failed: simulated")
         if command == "list":
@@ -54,7 +54,7 @@ class FakeTools:
                 encoding="utf-8",
             )
             return "{}"
-        if command == "assemble":
+        if command == "livingproof_evaluator_mcp.review_history":
             out = Path(args[args.index("--output") + 1])
             out.mkdir(parents=True)
             (out / "index.html").write_text("<html>viewer</html>", encoding="utf-8")
@@ -84,7 +84,19 @@ class PrepareReportsTests(unittest.TestCase):
             tools,
         )
         self.assertEqual(history.status, "live")
-        self.assertEqual([c[0][1] for c in tools.calls], ["list", "load", "assemble"])
+        self.assertEqual(
+            [c[0][2] if c[0][1] == "-m" else c[0][1] for c in tools.calls],
+            ["list", "load", "livingproof_evaluator_mcp.review_history"],
+        )
+        history_args = tools.calls[2][0]
+        self.assertEqual(history_args[history_args.index("--repo") + 1], "Living-Proof-Labs/release-qualification")
+        self.assertEqual(history_args[history_args.index("--public-report-root") + 1], prepare_reports.PUBLIC_HISTORY_ROOT)
+        self.assertEqual(
+            history_args[history_args.index("--submission-workflow") + 1],
+            "https://github.com/Living-Proof-Labs/release-qualification/actions/workflows/submit-review.yml",
+        )
+        self.assertEqual(history_args[history_args.index("--original-workflow") + 1], ".github/workflows/qualify.yml")
+        self.assertEqual(history_args[history_args.index("--site-prefix") + 1], prepare_reports.REVIEW_SITE_PREFIX)
         list_args, load_args = tools.calls[0][0], tools.calls[1][0]
         for args in (list_args, load_args):
             self.assertIn("Living-Proof-Labs/release-qualification", args)
@@ -136,7 +148,7 @@ class PrepareReportsTests(unittest.TestCase):
         self.assertEqual(tools.calls, [])
 
     def test_auto_falls_back_when_a_tool_fails_and_leaves_no_partial_viewer(self) -> None:
-        for failing in ("list", "load", "assemble"):
+        for failing in ("list", "load", "livingproof_evaluator_mcp.review_history"):
             with self.subTest(failing=failing):
                 history = self._prepare({"GH_TOKEN": "t"}, FakeTools(fail=failing))
                 self.assertEqual(history.status, "placeholder")
@@ -144,7 +156,7 @@ class PrepareReportsTests(unittest.TestCase):
                 self.assertIn("could not be loaded", (self.out / "index.html").read_text(encoding="utf-8"))
 
     def test_required_fails_when_a_tool_fails(self) -> None:
-        for failing in ("list", "load", "assemble"):
+        for failing in ("list", "load", "livingproof_evaluator_mcp.review_history"):
             with self.subTest(failing=failing), self.assertRaises(prepare_reports.HistoryError):
                 self._prepare({"GH_TOKEN": "t", "QUALIFICATION_HISTORY": "required"}, FakeTools(fail=failing))
 
