@@ -699,6 +699,189 @@ class WorkflowWiringTests(RepositoryCopy):
         self.assertTrue(any("observe job must set fail-fast: false" in e for e in errors), errors)
         workflow.write_text(text, encoding="utf-8")
 
+    def test_rejects_observe_publication_before_or_without_check_observation_gate(self) -> None:
+        workflow = self.root / ".github/workflows/qualify.yml"
+        text = workflow.read_text(encoding="utf-8")
+        marker = "\n  observe:\n"
+        head, observe = text.split(marker, 1)
+        observe_body, tail = observe.split("\n  record:\n", 1)
+
+        def _write_observe(new_body: str) -> list[str]:
+            workflow.write_text(head + marker + new_body + "\n  record:\n" + tail, encoding="utf-8")
+            return repo_check.check_matrix(self.root)
+
+        def _replace_step(step_name: str, transform) -> str:
+            prefix = f"      - name: {step_name}\n"
+            self.assertIn(prefix, observe_body)
+            before, rest = observe_body.split(prefix, 1)
+            next_idx = rest.find("\n      - ")
+            if next_idx == -1:
+                step_text, after = prefix + rest, ""
+            else:
+                step_text, after = prefix + rest[: next_idx + 1], rest[next_idx + 1 :]
+            return before + transform(step_text) + after
+
+        # Removing the check_observation gate from each publication/evidence step must fail.
+        for step_name in ("Save results", "Report", "Attach review offer", "Write evidence", "Keep evidence"):
+            with self.subTest(step=step_name, case="missing gate"):
+                mutated = _replace_step(
+                    step_name,
+                    lambda s: s.replace(" && steps.check_observation.outcome == 'success'", ""),
+                )
+                errors = _write_observe(mutated)
+                self.assertTrue(
+                    any(f"observe step {step_name!r} must gate on \"steps.check_observation.outcome == 'success'\"" in e for e in errors),
+                    errors,
+                )
+
+        # Removing steps.verify.outcome == 'success' from Save results, Write evidence, Keep evidence must fail.
+        for step_name in ("Save results", "Write evidence", "Keep evidence"):
+            with self.subTest(step=step_name, case="missing verify.outcome"):
+                mutated = _replace_step(
+                    step_name,
+                    lambda s: s.replace(" && steps.verify.outcome == 'success'", ""),
+                )
+                errors = _write_observe(mutated)
+                self.assertTrue(
+                    any(f"observe step {step_name!r} must gate on \"steps.verify.outcome == 'success'\"" in e for e in errors),
+                    errors,
+                )
+
+        # Bypass via || always() or inline comment must fail.
+        for label, bad_if, expected in (
+            (
+                "or always()",
+                "        if: ${{ always() || (steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success') }}\n",
+                "must not use '||' or 'always()'",
+            ),
+            (
+                "comment spoof",
+                "        if: ${{ always() }} # !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success'\n",
+                "must not use '||' or 'always()'",
+            ),
+        ):
+            with self.subTest(case=label):
+                mutated = _replace_step(
+                    "Save results",
+                    lambda s, rep=bad_if: "\n".join(
+                        rep.rstrip("\n") if ln.startswith("        if:") else ln for ln in s.splitlines()
+                    ) + "\n",
+                )
+                errors = _write_observe(mutated)
+                self.assertTrue(any(expected in e for e in errors), errors)
+
+        # continue-on-error on check_observation must fail.
+        mutated = _replace_step(
+            "Check observation evidence and integrity",
+            lambda s: s.replace("        id: check_observation\n", "        id: check_observation\n        continue-on-error: true\n"),
+        )
+        self.assertTrue(any("must not set continue-on-error" in e for e in _write_observe(mutated)))
+
+        # Duplicate Save results step before check_observation must fail.
+        extra_save = (
+            "      - name: Save results\n"
+            "        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4\n"
+        )
+        self.assertTrue(
+            any("repeats step name 'Save results'" in e for e in _write_observe(observe_body.replace("      - name: Check observation evidence and integrity\n", extra_save + "      - name: Check observation evidence and integrity\n", 1)))
+        )
+
+        # Extra publication step under another name must fail.
+        extra_pub = (
+            "      - name: Shadow save\n"
+            "        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4\n"
+        )
+        self.assertTrue(
+            any("invokes 'Living-Proof-Labs/livingproof-results-github-actions@' outside gated step 'Save results'" in e for e in _write_observe(observe_body + "\n" + extra_pub))
+        )
+
+        # Moving Save results, Report, or Attach review offer before Check observation must fail.
+        check_step_marker = "      - name: Check observation evidence and integrity\n"
+        for move_step in ("Save results", "Report", "Attach review offer"):
+            with self.subTest(move_before_check=move_step):
+                move_marker = f"      - name: {move_step}\n"
+                before_move, rest = observe_body.split(move_marker, 1)
+                next_idx = rest.find("\n      - ")
+                moved_block = move_marker + rest[: next_idx + 1]
+                without_moved = before_move + rest[next_idx + 1 :]
+                reordered = without_moved.replace(check_step_marker, moved_block + check_step_marker, 1)
+                errors = _write_observe(reordered)
+                self.assertTrue(
+                    any(f"must run 'Check observation evidence and integrity' before {move_step!r}" in e for e in errors),
+                    errors,
+                )
+
+        # Missing Keep verifier output step, missing check_observation failure disjunct, or wrong prefix must fail.
+        self.assertTrue(
+            any("missing step 'Keep verifier output from a failed run'" in e for e in _write_observe(_replace_step("Keep verifier output from a failed run", lambda s: "")))
+        )
+        self.assertTrue(
+            any("steps.check_observation.outcome == 'failure'" in e for e in _write_observe(observe_body.replace(" || steps.check_observation.outcome == 'failure'", "", 1)))
+        )
+        self.assertTrue(
+            any("-observation-failed-" in e for e in _write_observe(observe_body.replace("-observation-failed-", "-report-", 1)))
+        )
+
+        workflow.write_text(text, encoding="utf-8")
+
+    def test_observation_gate_blocks_bad_integrity_or_provenance_and_allows_trusted_fail(self) -> None:
+        obs_combo = qualify.load_observations(self.root)[0]
+        combo_json = json.dumps(obs_combo)
+        base = run_json("g1-mujoco-walk-corner-left", verdict="FAIL")
+        base["scenario"] = {"id": "walk-corner-left", "version": "0.3.0", "sha256": "1" * 64}
+        base["world"] = {"id": "hallway-corner", "version": "0.3.0", "sha256": "2" * 64}
+        base["evaluators"] = [
+            {"id": "livingproof-run-integrity", "version": "3.1.26", "verdict": "PASS"},
+            {"id": "livingproof-scenario", "version": "2.2.14", "verdict": "FAIL"},
+        ]
+
+        # Schema-valid manifests rejected by check-observation must exit non-zero so Save/Report/offer are skipped.
+        bad_integrity = json.loads(json.dumps(base))
+        bad_integrity["evaluators"][0]["verdict"] = "FAIL"
+        bad_provenance = json.loads(json.dumps(base))
+        bad_provenance["provenance"]["image"]["digest"] = "sha256:not-a-valid-digest"
+
+        for label, doc, expected in (
+            ("bad integrity", bad_integrity, "must report PASS"),
+            ("bad provenance", bad_provenance, "sha256:<64 hex>"),
+        ):
+            with self.subTest(label=label):
+                run_path = self.root / f"{label.replace(' ', '-')}.json"
+                run_path.write_text(json.dumps(doc), encoding="utf-8")
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = qualify.main([
+                        "--root", str(self.root), "check-observation",
+                        "--run-json", str(run_path), "--combination", combo_json,
+                        "--integrity-evaluator", "livingproof-run-integrity",
+                    ])
+                self.assertEqual(code, 2)
+                self.assertIn(expected, err.getvalue())
+
+        # Positive case: trusted measured FAIL passes check-observation and stays out of last-passing.json.
+        good_fail_path = self.root / "trusted-fail.json"
+        good_fail_path.write_text(json.dumps(base), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = qualify.main([
+                "--root", str(self.root), "check-observation",
+                "--run-json", str(good_fail_path), "--combination", combo_json,
+                "--integrity-evaluator", "livingproof-run-integrity",
+            ])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["verdict"], "FAIL")
+        obs_ev = qualify.build_evidence(base, obs_combo, "baseline", "", "", BASE_VERIFIER, BASE_PACKAGES, lane="observation")
+        items = [obs_ev] + [
+            qualify.build_evidence(run_json(c["id"]), c, "baseline", "", "", BASE_VERIFIER, BASE_PACKAGES)
+            for c in self.combinations()
+        ]
+        with self.assertRaisesRegex(qualify.QualifyError, "Observation evidence is never recorded"):
+            qualify.build_record(
+                self.root, items,
+                "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n",
+                RUNTIME, COMMIT, "123", RUN_URL,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

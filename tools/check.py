@@ -401,6 +401,175 @@ def check_matrix(root: Path) -> list[str]:
                     errors.append(f"{QUALIFY_WORKFLOW} observe job must pass --lane observation to evidence.")
                 if "tools/qualify.py check-observation" not in observe_job:
                     errors.append(f"{QUALIFY_WORKFLOW} observe job must call 'tools/qualify.py check-observation'.")
+                steps: list[tuple[str, str]] = []
+                if "\n    steps:\n" in observe_job:
+                    steps_text = observe_job.split("\n    steps:\n", 1)[1]
+                    current_name = ""
+                    current_lines: list[str] = []
+                    for sline in steps_text.splitlines():
+                        if sline.startswith("      - "):
+                            if current_lines:
+                                steps.append((current_name, "\n".join(current_lines)))
+                            current_name = sline[8:].strip()
+                            current_lines = [sline]
+                        elif current_lines:
+                            current_lines.append(sline)
+                    if current_lines:
+                        steps.append((current_name, "\n".join(current_lines)))
+
+                def _step_name(raw_header: str, body: str) -> str:
+                    for cand in [raw_header, *[ln.strip() for ln in body.splitlines()]]:
+                        if cand.startswith("name:"):
+                            return cand.split(":", 1)[1].strip().strip("'\"")
+                    return raw_header
+
+                def _step_if_expr(body: str) -> str:
+                    for line in body.splitlines():
+                        clean = _strip_yaml_comment(line)
+                        m = re.match(r"^\s{8}if:\s*(.+?)\s*$", clean)
+                        if m:
+                            val = m.group(1).strip()
+                            if val.startswith("${{") and val.endswith("}}"):
+                                return val[3:-2].strip()
+                            return val
+                    return ""
+
+                named_steps: list[tuple[str, str]] = [(_step_name(hdr, body), body) for hdr, body in steps]
+                step_index: dict[str, int] = {}
+                step_body: dict[str, str] = {}
+                for idx, (sname, sbody) in enumerate(named_steps):
+                    if sname in step_index:
+                        errors.append(f"{QUALIFY_WORKFLOW} observe job repeats step name {sname!r}.")
+                    else:
+                        step_index[sname] = idx
+                        step_body[sname] = sbody
+
+                pub_action_map = (
+                    ("Living-Proof-Labs/livingproof-results-github-actions@", "Save results"),
+                    ("Living-Proof-Labs/report-action@", "Report"),
+                    ("Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@", "Attach review offer"),
+                )
+                for sname, sbody in named_steps:
+                    clean_body = "\n".join(_strip_yaml_comment(ln) for ln in sbody.splitlines())
+                    for action_prefix, expected_name in pub_action_map:
+                        if action_prefix in clean_body and sname != expected_name:
+                            errors.append(
+                                f"{QUALIFY_WORKFLOW} observe step {sname!r} invokes {action_prefix!r} outside gated step {expected_name!r}."
+                            )
+
+                check_name = "Check observation evidence and integrity"
+                if check_name not in step_index:
+                    errors.append(f"{QUALIFY_WORKFLOW} observe job must define step {check_name!r}.")
+                else:
+                    check_body = step_body[check_name]
+                    check_clean = "\n".join(_strip_yaml_comment(ln) for ln in check_body.splitlines())
+                    if not re.search(r"^\s{8}id:\s*check_observation\s*$", check_clean, re.M):
+                        errors.append(f"{QUALIFY_WORKFLOW} observe check-observation step must set id: check_observation.")
+                    if "tools/qualify.py check-observation" not in check_clean:
+                        errors.append(f"{QUALIFY_WORKFLOW} observe check-observation step must invoke 'tools/qualify.py check-observation'.")
+                    if re.search(r"^\s{8}continue-on-error\s*:", check_clean, re.M):
+                        errors.append(f"{QUALIFY_WORKFLOW} observe check-observation step must not set continue-on-error.")
+                    if _step_if_expr(check_body) != "!cancelled()":
+                        errors.append(f"{QUALIFY_WORKFLOW} observe check-observation step must run with if: ${{{{ !cancelled() }}}}.")
+                    check_pos = step_index[check_name]
+                    gated_steps = (
+                        (
+                            "Save results",
+                            "results",
+                            (
+                                "!cancelled()",
+                                "steps.verify.outcome == 'success'",
+                                "steps.verify.outputs.run_id != ''",
+                                "steps.check_observation.outcome == 'success'",
+                            ),
+                        ),
+                        (
+                            "Report",
+                            "report",
+                            (
+                                "!cancelled()",
+                                "steps.check_observation.outcome == 'success'",
+                                "steps.results.outcome == 'success'",
+                            ),
+                        ),
+                        (
+                            "Attach review offer",
+                            None,
+                            (
+                                "!cancelled()",
+                                "steps.check_observation.outcome == 'success'",
+                                "steps.report.outcome == 'success'",
+                            ),
+                        ),
+                        (
+                            "Write evidence",
+                            None,
+                            (
+                                "!cancelled()",
+                                "steps.verify.outcome == 'success'",
+                                "steps.verify.outputs.run_id != ''",
+                                "steps.check_observation.outcome == 'success'",
+                            ),
+                        ),
+                        (
+                            "Keep evidence",
+                            None,
+                            (
+                                "!cancelled()",
+                                "steps.verify.outcome == 'success'",
+                                "steps.verify.outputs.run_id != ''",
+                                "steps.check_observation.outcome == 'success'",
+                            ),
+                        ),
+                    )
+                    for gname, required_id, required_conjuncts in gated_steps:
+                        if gname not in step_index:
+                            errors.append(f"{QUALIFY_WORKFLOW} observe job is missing step {gname!r}.")
+                            continue
+                        if step_index[gname] <= check_pos:
+                            errors.append(
+                                f"{QUALIFY_WORKFLOW} observe job must run {check_name!r} before {gname!r}."
+                            )
+                        gclean = "\n".join(_strip_yaml_comment(ln) for ln in step_body[gname].splitlines())
+                        if required_id and not re.search(rf"^\s{{8}}id:\s*{re.escape(required_id)}\s*$", gclean, re.M):
+                            errors.append(f"{QUALIFY_WORKFLOW} observe {gname} step must set id: {required_id}.")
+                        if_expr = _step_if_expr(step_body[gname])
+                        if "||" in if_expr or "always()" in if_expr:
+                            errors.append(
+                                f"{QUALIFY_WORKFLOW} observe step {gname!r} must not use '||' or 'always()' in its guard."
+                            )
+                        conjuncts = {part.strip() for part in if_expr.split("&&") if part.strip()}
+                        for guard in required_conjuncts:
+                            if guard not in conjuncts:
+                                errors.append(
+                                    f"{QUALIFY_WORKFLOW} observe step {gname!r} must gate on {guard!r}."
+                                )
+                    failed_name = "Keep verifier output from a failed run"
+                    if failed_name not in step_index:
+                        errors.append(f"{QUALIFY_WORKFLOW} observe job is missing step {failed_name!r}.")
+                    else:
+                        failed_body = step_body[failed_name]
+                        failed_clean = "\n".join(_strip_yaml_comment(ln) for ln in failed_body.splitlines())
+                        failed_expr = _step_if_expr(failed_body)
+                        failed_match = re.match(r"^!cancelled\(\)\s*&&\s*\((.+)\)$", failed_expr)
+                        disjuncts = (
+                            {part.strip() for part in failed_match.group(1).split("||")}
+                            if failed_match
+                            else set()
+                        )
+                        for required_disjunct in (
+                            "steps.verify.outputs.run_id == ''",
+                            "steps.verify.outcome == 'failure'",
+                            "steps.check_observation.outcome == 'failure'",
+                        ):
+                            if required_disjunct not in disjuncts:
+                                errors.append(
+                                    f"{QUALIFY_WORKFLOW} observe failed-output step must retain output when {required_disjunct!r}."
+                                )
+                        if "-observation-failed-" not in failed_clean:
+                            errors.append(
+                                f"{QUALIFY_WORKFLOW} observe failed-output step must upload under the non-History '-observation-failed-' prefix."
+                            )
 
     verify_wf = root / ".github/workflows/verify.yml"
     if verify_wf.is_file() and "qualify.yml" in verify_wf.read_text(encoding="utf-8"):

@@ -2,7 +2,7 @@
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
     "name": "t1-mujoco-walk-corner-right",
-    "robot": "booster-t1@4.0.19",
+    "robot": "booster-t1@4.0.20",
     "sim": "mujoco@9.3.14",
     "configuration": "playground",
     "scenario": "walk-corner-right@0.2.0",
