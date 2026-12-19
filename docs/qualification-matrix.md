@@ -67,6 +67,9 @@ fail `check-observation`.
 | `go1-mujoco-walk-corner-right` | unitree-go1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
 | `t1-mujoco-walk-corner-left` | booster-t1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
 | `t1-mujoco-walk-corner-right` | booster-t1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
+| `g1-mujoco-walk-hallway-turn-return` | unitree-g1 | mujoco | walk-hallway-turn-return | Straight-hallway turnaround-and-return observation on `hallway-open` 0.2.0 with `command` omitted and `duration_s` 54 ([robot-capability-specs#64](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/64)). |
+| `go1-mujoco-walk-hallway-turn-return` | unitree-go1 | mujoco | walk-hallway-turn-return | Straight-hallway turnaround-and-return observation on `hallway-open` 0.2.0 with `command` omitted and `duration_s` 54 ([robot-capability-specs#64](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/64)). |
+| `t1-mujoco-walk-hallway-turn-return` | booster-t1 | mujoco | walk-hallway-turn-return | Straight-hallway turnaround-and-return observation on `hallway-open` 0.2.0 with `command` omitted and `duration_s` 54 ([robot-capability-specs#64](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/64)). |
 | `g1-mujoco-walk-hallway-backward-return` | unitree-g1 | mujoco | walk-hallway-backward-return | Straight-hallway backward-return observation on `hallway-open` 0.2.0 ([robot-capability-specs#65](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/65)). Omits `command` per spec; the robot adapter does not yet declare backward-return support. |
 | `go1-mujoco-walk-hallway-backward-return` | unitree-go1 | mujoco | walk-hallway-backward-return | Straight-hallway backward-return observation on `hallway-open` 0.2.0 ([robot-capability-specs#65](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/65)). Omits `command` per spec; the robot adapter does not yet declare backward-return support. |
 | `t1-mujoco-walk-hallway-backward-return` | booster-t1 | mujoco | walk-hallway-backward-return | Straight-hallway backward-return observation on `hallway-open` 0.2.0 ([robot-capability-specs#65](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/65)). Omits `command` per spec; the robot adapter does not yet declare backward-return support. |
@@ -76,9 +79,9 @@ fail `check-observation`.
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
 | unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
-| unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane. |
-| unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane. |
-| booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane. |
+| unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, and walk-hallway-backward-return run in the observations lane. |
+| unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, and walk-hallway-backward-return run in the observations lane. |
+| booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, and walk-hallway-backward-return run in the observations lane. |
 | unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
 | booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
 
@@ -90,11 +93,12 @@ names a listed combination or observation exactly.
 
 The stack is the released livingproof 17.8.0 image, which ships the Go1 and
 Booster T1 robots alongside G1, explicitly includes
-`livingproof-scenario-parameters` 5.4.1 (upgraded from 5.0.0) for round-trip
-scenario resolution, and locks `livingproof-verifier` 20.14.1,
+`livingproof-scenario-parameters` 5.4.1 (upgraded from 5.0.0) for offline
+round-trip scenario resolution without `--specs-root`, and locks
+`livingproof-verifier` 20.14.1, `livingproof-evaluator-scenario` 2.5.3,
 `livingproof-results` 4.8.1, `livingproof-reporter` 5.11.1 and
-`livingproof-evaluator-mcp` 2.11.1. The `env` block and the `uses:`
-pins in the workflow hold it:
+`livingproof-evaluator-mcp` 2.11.1. The `env` block and the `uses:` pins in the
+workflow hold it:
 
 - shared image `ghcr.io/living-proof-labs/livingproof:17.8.0`, pinned by its
   multi-architecture index digest. It carries the verifier and every robot,
@@ -121,10 +125,11 @@ than the template's config names, and the verifier refuses a version mismatch.
 The Go1
 and T1 configs also set the trial the robot repositories' own verifier configs run:
 the `playground` configuration, `duration_s` 27 and a forward
-`velocity_command` of 0.5 m/s. The `walk-hallway-backward-return` observation
-configs set `duration_s` 54 and omit `command` per the scenario specification,
-and none of the three robot adapters yet drive backward return or declare
-`walk-hallway-backward-return` support in their robot manifest.
+`velocity_command` of 0.5 m/s. The `walk-hallway-turn-return` and
+`walk-hallway-backward-return` observation configs set `duration_s` 54 and omit
+`command` per their scenario specifications, and none of the three robot
+adapters yet drive backward return or declare `walk-hallway-backward-return`
+support in their robot manifest.
 
 ## When it runs
 

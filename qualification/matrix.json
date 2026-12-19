@@ -84,6 +84,30 @@
       "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
     },
     {
+      "id": "g1-mujoco-walk-hallway-turn-return",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-turn-return",
+      "config": "qualification/configs/g1-mujoco-walk-hallway-turn-return.json",
+      "purpose": "Straight-hallway turnaround-and-return observation on hallway-open 0.2.0 (robot-capability-specs#64). Records the measured verdict with command omitted without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-turn-return",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-turn-return",
+      "config": "qualification/configs/go1-mujoco-walk-hallway-turn-return.json",
+      "purpose": "Straight-hallway turnaround-and-return observation on hallway-open 0.2.0 (robot-capability-specs#64). Records the measured verdict with command omitted without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-turn-return",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-turn-return",
+      "config": "qualification/configs/t1-mujoco-walk-hallway-turn-return.json",
+      "purpose": "Straight-hallway turnaround-and-return observation on hallway-open 0.2.0 (robot-capability-specs#64). Records the measured verdict with command omitted without blocking last-passing promotion."
+    },
+    {
       "id": "g1-mujoco-walk-hallway-backward-return",
       "robot": "unitree-g1",
       "sim": "mujoco",
@@ -119,19 +143,19 @@
       "robot": "unitree-g1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, and walk-hallway-backward-return run in the observations lane."
     },
     {
       "robot": "unitree-go1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, and walk-hallway-backward-return run in the observations lane."
     },
     {
       "robot": "booster-t1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, and walk-hallway-backward-return run in the observations lane."
     },
     {
       "robot": "unitree-go1",

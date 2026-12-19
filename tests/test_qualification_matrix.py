@@ -100,7 +100,7 @@ class QualificationMatrixTests(unittest.TestCase):
             self.assertEqual(trial["sim"], g1["trial"]["sim"])
             self.assertEqual(config["evaluators"], g1["evaluators"])
 
-    def test_checked_in_observations_have_corner_and_backward_return_runs(self) -> None:
+    def test_checked_in_observations_have_corner_and_round_trip_runs(self) -> None:
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         observations = matrix["observations"]
         self.assertEqual(
@@ -112,6 +112,9 @@ class QualificationMatrixTests(unittest.TestCase):
                 "go1-mujoco-walk-corner-right",
                 "t1-mujoco-walk-corner-left",
                 "t1-mujoco-walk-corner-right",
+                "g1-mujoco-walk-hallway-turn-return",
+                "go1-mujoco-walk-hallway-turn-return",
+                "t1-mujoco-walk-hallway-turn-return",
                 "g1-mujoco-walk-hallway-backward-return",
                 "go1-mujoco-walk-hallway-backward-return",
                 "t1-mujoco-walk-hallway-backward-return",
@@ -126,18 +129,19 @@ class QualificationMatrixTests(unittest.TestCase):
         expected_scenarios = {
             "walk-corner-left": ("walk-corner-left@0.3.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
             "walk-corner-right": ("walk-corner-right@0.2.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
+            "walk-hallway-turn-return": ("walk-hallway-turn-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
             "walk-hallway-backward-return": ("walk-hallway-backward-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
         }
         for obs in observations:
             config = json.loads((ROOT / obs["config"]).read_text(encoding="utf-8"))
             trial = config["trial"]
-            scen_ref, world, duration_s, command = expected_scenarios[obs["scenario"]]
+            scen_ref, world_ref, duration_s, command = expected_scenarios[obs["scenario"]]
             self.assertEqual(trial["name"], obs["id"])
             self.assertEqual(trial["robot"], expected_robots[obs["robot"]])
             self.assertEqual(trial["sim"], g1["trial"]["sim"])
             self.assertEqual(trial["configuration"], "playground")
             self.assertEqual(trial["scenario"], scen_ref)
-            self.assertEqual(trial["world"], world)
+            self.assertEqual(trial["world"], world_ref)
             self.assertEqual(trial["duration_s"], duration_s)
             if command is None:
                 self.assertNotIn("command", trial)
