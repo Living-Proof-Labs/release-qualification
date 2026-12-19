@@ -2,7 +2,7 @@
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
     "name": "go1-mujoco-walk-corner-left",
-    "robot": "unitree-go1@4.0.22",
+    "robot": "unitree-go1@4.0.27",
     "sim": "mujoco@9.3.14",
     "configuration": "playground",
     "scenario": "walk-corner-left@0.3.0",
@@ -26,7 +26,7 @@
     },
     {
       "package": "livingproof-evaluator-scenario",
-      "version": "2.2.14"
+      "version": "2.5.3"
     }
   ]
 }
