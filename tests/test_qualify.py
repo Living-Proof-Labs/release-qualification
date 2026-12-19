@@ -601,6 +601,56 @@ class ObservationTests(RepositoryCopy):
         with self.assertRaisesRegex(qualify.QualifyError, "must be a JSON object"):
             qualify.check_observation(self.root, [], combo)
 
+    def test_check_observation_accepts_unsupported_only_with_unmet_precondition(self) -> None:
+        combo = self.obs_combo()
+        doc = self.obs_run(verdict="UNSUPPORTED")
+        doc["evaluators"] = []
+        doc["preconditions"] = [
+            {
+                "name": "scenario_supported",
+                "met": False,
+                "detail": "not listed in robot manifest scenarios",
+            }
+        ]
+        summary = qualify.check_observation(self.root, doc, combo)
+        self.assertEqual(summary["verdict"], "UNSUPPORTED")
+        self.assertIsNone(summary["integrity_verdict"])
+        self.assertEqual(summary["evaluators"], [])
+        self.assertEqual(summary["preconditions"][0]["name"], "scenario_supported")
+
+        bad_cases: list[tuple[dict, str]] = []
+
+        with_evals = dict(doc, evaluators=self.obs_run()["evaluators"])
+        bad_cases.append((with_evals, "no evaluator results"))
+
+        missing_pre = {k: v for k, v in doc.items() if k != "preconditions"}
+        bad_cases.append((missing_pre, "preconditions' list"))
+
+        all_met = dict(doc, preconditions=[{"name": "scenario_supported", "met": True}])
+        bad_cases.append((all_met, "at least one unmet required precondition"))
+
+        optional_unmet = dict(
+            doc, preconditions=[{"name": "hint", "met": False, "required": False}]
+        )
+        bad_cases.append((optional_unmet, "at least one unmet required precondition"))
+
+        bad_bool = dict(doc, preconditions=[{"name": "scenario_supported", "met": "false"}])
+        bad_cases.append((bad_bool, "'met' must be a boolean"))
+
+        bad_req = dict(
+            doc, preconditions=[{"name": "scenario_supported", "met": False, "required": "yes"}]
+        )
+        bad_cases.append((bad_req, "'required' must be a boolean"))
+
+        bad_detail = dict(
+            doc, preconditions=[{"name": "scenario_supported", "met": False, "detail": "   "}]
+        )
+        bad_cases.append((bad_detail, "'detail' must be a non-empty string"))
+
+        for bad, message in bad_cases:
+            with self.subTest(message=message), self.assertRaisesRegex(qualify.QualifyError, message):
+                qualify.check_observation(self.root, bad, combo)
+
     def test_build_evidence_rejects_invalid_lane_and_candidate_observation(self) -> None:
         combo = self.obs_combo()
         with self.assertRaisesRegex(qualify.QualifyError, "Lane 'side' must be one of"):

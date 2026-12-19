@@ -6,7 +6,7 @@ tests, so the workflow only passes values. Commands:
 
   plan               print the matrix, observations, stack and candidate overlay as GitHub outputs
   evidence           write one combination's evidence from its run.json
-  check-observation  verify an observation run recorded decodable evidence and passing run integrity
+  check-observation  verify an observation run recorded PASS/FAIL with passing run integrity, or UNSUPPORTED with an unmet required precondition
   record             assemble the last passing set from a green baseline run's evidence
 """
 
@@ -283,21 +283,61 @@ def _check_digest_ref(doc: dict, field: str, expected_id: str, expected_version:
         raise QualifyError(f"run.json {field}.sha256 must be a 64-character lowercase hex digest.")
 
 
+UNSUPPORTED_VERDICT = "UNSUPPORTED"
+
+
+def _unmet_required_preconditions(run: dict) -> list[dict]:
+    """Validate run.json preconditions and return required entries whose met is False."""
+    raw = run.get("preconditions")
+    if not isinstance(raw, list):
+        raise QualifyError(
+            "Observation verdict 'UNSUPPORTED' requires a run.json 'preconditions' list naming "
+            "at least one unmet required precondition."
+        )
+    unmet: list[dict] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise QualifyError("run.json preconditions entries must be JSON objects.")
+        name = item.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise QualifyError("run.json preconditions entries must have a non-empty 'name'.")
+        met = item.get("met")
+        if not isinstance(met, bool):
+            raise QualifyError(f"run.json precondition {name!r} 'met' must be a boolean.")
+        required = item.get("required", True)
+        if not isinstance(required, bool):
+            raise QualifyError(f"run.json precondition {name!r} 'required' must be a boolean.")
+        if "detail" in item and (not isinstance(item["detail"], str) or not item["detail"].strip()):
+            raise QualifyError(f"run.json precondition {name!r} 'detail' must be a non-empty string.")
+        if required and met is False:
+            entry: dict = {"name": name, "met": False}
+            if "detail" in item:
+                entry["detail"] = item["detail"]
+            unmet.append(entry)
+    if not unmet:
+        raise QualifyError(
+            "Observation verdict 'UNSUPPORTED' requires at least one unmet required precondition "
+            "(met: false, required omitted or true)."
+        )
+    return unmet
+
+
 def check_observation(
     root: Path,
     run: object,
     combination: dict,
     integrity_evaluator: str = DEFAULT_INTEGRITY_EVALUATOR,
 ) -> dict:
-    """Confirm an observation run recorded valid evidence, passing run integrity, and a PASS/FAIL verdict."""
+    """Confirm an observation run recorded PASS/FAIL with passing integrity, or UNSUPPORTED with an unmet precondition."""
     if not isinstance(run, dict):
         raise QualifyError("run.json must be a JSON object.")
     run_id = _require_nonempty_str(run, "id")
     verdict = run.get("verdict")
-    if verdict not in VALID_OBSERVATION_VERDICTS:
+    allowed = (*VALID_OBSERVATION_VERDICTS, UNSUPPORTED_VERDICT)
+    if verdict not in allowed:
         raise QualifyError(
-            f"Observation verdict is {verdict!r}; expected one of {list(VALID_OBSERVATION_VERDICTS)} "
-            "(missing, INCONCLUSIVE, or errored results stay distinct from measured PASS/FAIL verdicts)."
+            f"Observation verdict is {verdict!r}; expected one of {list(allowed)} "
+            "(missing, INCONCLUSIVE, or errored results stay distinct from measured PASS/FAIL or UNSUPPORTED verdicts)."
         )
     _require_nonempty_str(run, "provenance.verifier_version")
     commit = _require_nonempty_str(run, "provenance.commit")
@@ -334,6 +374,20 @@ def check_observation(
         _check_digest_ref(run, "world", world_ref["id"], world_ref.get("version"))
 
     evaluators = run.get("evaluators")
+    if verdict == UNSUPPORTED_VERDICT:
+        if not isinstance(evaluators, list) or evaluators:
+            raise QualifyError(
+                "Observation verdict 'UNSUPPORTED' must record no evaluator results (evaluators: [])."
+            )
+        unmet = _unmet_required_preconditions(run)
+        return {
+            "id": run_id,
+            "verdict": UNSUPPORTED_VERDICT,
+            "integrity_verdict": None,
+            "evaluators": [],
+            "preconditions": unmet,
+        }
+
     if not isinstance(evaluators, list) or not evaluators:
         raise QualifyError("run.json must record at least one evaluator result.")
     parsed: list[dict] = []
