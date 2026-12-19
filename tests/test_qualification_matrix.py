@@ -79,6 +79,78 @@ class QualificationMatrixTests(unittest.TestCase):
             self.assertEqual(trial["sim"], g1["trial"]["sim"])
             self.assertEqual(config["evaluators"], g1["evaluators"])
 
+    def test_checked_in_observations_have_all_six_corner_runs(self) -> None:
+        matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
+        observations = matrix["observations"]
+        self.assertEqual(
+            [obs["id"] for obs in observations],
+            [
+                "g1-mujoco-walk-corner-left",
+                "g1-mujoco-walk-corner-right",
+                "go1-mujoco-walk-corner-left",
+                "go1-mujoco-walk-corner-right",
+                "t1-mujoco-walk-corner-left",
+                "t1-mujoco-walk-corner-right",
+            ],
+        )
+        g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
+        expected_robots = {
+            "unitree-g1": "unitree-g1@5.0.17",
+            "unitree-go1": "unitree-go1@4.0.22",
+            "booster-t1": "booster-t1@4.0.20",
+        }
+        expected_scenarios = {
+            "walk-corner-left": "walk-corner-left@0.3.0",
+            "walk-corner-right": "walk-corner-right@0.2.0",
+        }
+        for obs in observations:
+            config = json.loads((ROOT / obs["config"]).read_text(encoding="utf-8"))
+            trial = config["trial"]
+            self.assertEqual(trial["name"], obs["id"])
+            self.assertEqual(trial["robot"], expected_robots[obs["robot"]])
+            self.assertEqual(trial["sim"], g1["trial"]["sim"])
+            self.assertEqual(trial["configuration"], "playground")
+            self.assertEqual(trial["scenario"], expected_scenarios[obs["scenario"]])
+            self.assertEqual(trial["world"], {"id": "hallway-corner", "version": "0.3.0"})
+            self.assertEqual(trial["duration_s"], 27)
+            self.assertEqual(trial["command"], {"velocity_command": [0.5, 0, 0]})
+            self.assertEqual(config["evaluators"], g1["evaluators"])
+
+    def test_rejects_duplicate_id_across_combinations_and_observations(self) -> None:
+        matrix = self._matrix()
+        matrix["observations"][0]["id"] = matrix["combinations"][0]["id"]
+        self._write_matrix(matrix)
+        self._assert_error("repeats observation id 'mock-mock'")
+
+    def test_rejects_duplicate_id_within_observations(self) -> None:
+        matrix = self._matrix()
+        matrix["observations"][1]["id"] = matrix["observations"][0]["id"]
+        self._write_matrix(matrix)
+        self._assert_error(f"repeats observation id '{matrix['observations'][0]['id']}'")
+
+    def test_mock_in_observations_does_not_satisfy_baseline_mock_requirement(self) -> None:
+        matrix = self._matrix()
+        mock_combo = [c for c in matrix["combinations"] if c["robot"] == "mock"][0]
+        matrix["combinations"] = [c for c in matrix["combinations"] if c["robot"] != "mock"]
+        matrix["observations"].append(mock_combo)
+        self._write_matrix(matrix)
+        self._assert_error("must keep one inexpensive mock combination")
+
+    def test_rejects_exclusion_of_an_observation(self) -> None:
+        matrix = self._matrix()
+        obs = matrix["observations"][0]
+        matrix["exclusions"].append(
+            {"robot": obs["robot"], "sim": obs["sim"], "scenario": obs["scenario"], "reason": "conflict"}
+        )
+        self._write_matrix(matrix)
+        self._assert_error("excludes a combination the matrix runs")
+
+    def test_rejects_non_list_observations(self) -> None:
+        matrix = self._matrix()
+        matrix["observations"] = {}
+        self._write_matrix(matrix)
+        self._assert_error("'observations' must be a list")
+
     def test_rejects_missing_matrix(self) -> None:
         (self.root / MATRIX).unlink()
         self._assert_error("Missing qualification/matrix.json")

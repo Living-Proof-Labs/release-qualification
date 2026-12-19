@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       combinations: ${{ steps.plan.outputs.combinations }}
+      observations: ${{ steps.plan.outputs.observations }}
       label: ${{ steps.plan.outputs.label }}
       candidate: ${{ steps.plan.outputs.candidate }}
       candidate-wheel: ${{ steps.plan.outputs.candidate-wheel }}
@@ -174,6 +175,138 @@ jobs:
         env:
           VERDICT: ${{ steps.verify.outputs.verdict }}
         run: test "$VERDICT" = PASS
+
+  observe:
+    name: Observe ${{ matrix.id }} (${{ needs.plan.outputs.label }})
+    needs: plan
+    if: ${{ needs.plan.outputs.observations != '[]' && needs.plan.outputs.label == 'baseline' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.observations) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify
+        id: verify
+        uses: Living-Proof-Labs/verify-action@3e85ad7847d40e9c97f311897eb6c2bf699f8643 # v1.8.0
+        with:
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
+          config: ${{ matrix.config }}
+          output: ${{ runner.temp }}/livingproof-results
+          image: ${{ env.RUNTIME }}
+          verifier-version: ${{ needs.plan.outputs.verifier-version }}
+          packages: ${{ needs.plan.outputs.packages }}
+
+      - name: Check observation evidence and integrity
+        id: check_observation
+        if: ${{ !cancelled() }}
+        env:
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+          COMBINATION_JSON: ${{ toJSON(matrix) }}
+        run: python3 tools/qualify.py check-observation --run-json "$RUN_JSON" --combination "$COMBINATION_JSON" --integrity-evaluator livingproof-run-integrity
+
+      - name: Save results
+        id: results
+        if: ${{ !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success' }}
+        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
+        with:
+          source: ${{ runner.temp }}/livingproof-results
+          run-id: ${{ steps.verify.outputs.run_id }}
+
+      - name: Report
+        id: report
+        if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.results.outcome == 'success' }}
+        uses: Living-Proof-Labs/report-action@bead6d58d5ce6d34aa459c51e5a7a493dd01b18a # v1.10.1
+        with:
+          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
+          output: ${{ runner.temp }}/livingproof-report
+          image: ${{ env.RUNTIME }}
+          artifact-name: qualification-${{ needs.plan.outputs.label }}-observation-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Attach review offer
+        if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.report.outcome == 'success' }}
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@94e0e0bcf404b7fe78ba9f5599c235c91d7c8007 # v2.11.0
+        with:
+          report: ${{ runner.temp }}/livingproof-report
+          output: ${{ runner.temp }}/livingproof-review-report
+          public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports
+          submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml
+          image: ${{ env.RUNTIME }}
+          artifact-name: qualification-${{ needs.plan.outputs.label }}-observation-review-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep verifier output from a failed run
+        if: ${{ !cancelled() && (steps.verify.outputs.run_id == '' || steps.verify.outcome == 'failure' || steps.check_observation.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualification-${{ needs.plan.outputs.label }}-observation-failed-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/livingproof-results
+          if-no-files-found: warn
+
+      - name: Write evidence
+        if: ${{ !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success' }}
+        env:
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+          COMBINATION_JSON: ${{ toJSON(matrix) }}
+          LABEL: ${{ needs.plan.outputs.label }}
+          CANDIDATE: ${{ needs.plan.outputs.candidate }}
+          CANDIDATE_WHEEL: ${{ needs.plan.outputs.candidate-wheel }}
+          PLAN_VERIFIER_VERSION: ${{ needs.plan.outputs.verifier-version }}
+          PLAN_PACKAGES: ${{ needs.plan.outputs.packages }}
+          OUT: ${{ runner.temp }}/evidence/${{ matrix.id }}.json
+        run: python3 tools/qualify.py evidence --run-json "$RUN_JSON" --combination "$COMBINATION_JSON" --label "$LABEL" --lane observation --candidate "$CANDIDATE" --candidate-wheel "$CANDIDATE_WHEEL" --verifier-version "$PLAN_VERIFIER_VERSION" --packages "$PLAN_PACKAGES" --out "$OUT"
+
+      - name: Keep evidence
+        if: ${{ !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualification-${{ needs.plan.outputs.label }}-observation-evidence-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence/${{ matrix.id }}.json
+          if-no-files-found: error
+
+      - name: Record provenance
+        if: ${{ !cancelled() }}
+        env:
+          COMBINATION: ${{ matrix.id }}
+          ROBOT: ${{ matrix.robot }}
+          SIM: ${{ matrix.sim }}
+          SCENARIO: ${{ matrix.scenario }}
+          CONFIG: ${{ matrix.config }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RESULTS_NAME: ${{ steps.results.outputs.artifact-name }}
+          LABEL: ${{ needs.plan.outputs.label }}
+          CANDIDATE: ${{ needs.plan.outputs.candidate }}
+          CANDIDATE_WHEEL: ${{ needs.plan.outputs.candidate-wheel }}
+          PLAN_VERIFIER_VERSION: ${{ needs.plan.outputs.verifier-version }}
+          PLAN_PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          {
+            echo "### Observe $COMBINATION ($LABEL, observation lane)"
+            echo ""
+            echo "- Lane: \`observation\` (does not block or enter \`last-passing.json\`)"
+            echo "- Candidate overlay: \`${CANDIDATE:-none, baseline run}\` \`${CANDIDATE_WHEEL:-}\`"
+            echo "- Robot, simulator, scenario: \`$ROBOT\`, \`$SIM\`, \`$SCENARIO\`"
+            echo "- Verdict: \`${VERDICT:-no run recorded}\`"
+            echo "- Run ID: \`${RUN_ID:-none}\`"
+            echo "- Repository commit: \`$COMMIT\`"
+            echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
+            echo "- Action pins and stack: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/.github/workflows/qualify.yml"
+            echo "- Runtime image: \`$RUNTIME\`"
+            echo "- Verifier version override: \`${PLAN_VERIFIER_VERSION:-none}\`"
+            echo "- Package overrides: \`${PLAN_PACKAGES:-none}\`"
+            echo "- Results artifact: \`${RESULTS_NAME:-none}\`"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   record:
     name: Propose the last passing set
