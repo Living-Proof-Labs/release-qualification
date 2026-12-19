@@ -23,7 +23,7 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "qualification/configs/go1-mujoco-walk-hallway.json",
-      "purpose": "Go1 hallway walk from the released image (livingproof 17.3.3 ships livingproof-unitree-go1 4.0.18). The same trial as the Go1 repository's verifier config."
+      "purpose": "Go1 hallway walk from the released image (livingproof 17.6.0 ships livingproof-unitree-go1 4.0.19). The same trial as the Go1 repository's verifier config."
     },
     {
       "id": "t1-mujoco-walk-hallway",
@@ -31,7 +31,7 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "qualification/configs/t1-mujoco-walk-hallway.json",
-      "purpose": "T1 hallway walk from the released image (livingproof 17.3.3 ships livingproof-booster-t1 4.0.16). The same trial as the T1 repository's verifier config."
+      "purpose": "T1 hallway walk from the released image (livingproof 17.6.0 ships livingproof-booster-t1 4.0.16). The same trial as the T1 repository's verifier config."
     }
   ],
   "exclusions": [
@@ -39,7 +39,7 @@
       "robot": "unitree-g1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.3)."
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.0)."
     },
     {
       "robot": "unitree-g1",
@@ -63,13 +63,13 @@
       "robot": "unitree-go1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.3)."
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.0)."
     },
     {
       "robot": "booster-t1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.3.3)."
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.0)."
     }
   ]
 }

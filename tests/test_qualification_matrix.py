@@ -65,7 +65,7 @@ class QualificationMatrixTests(unittest.TestCase):
         for combo in matrix["combinations"]:
             self.assertNotIn("packages", combo)
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
-        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.18"),
+        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.19"),
                                 ("t1-mujoco-walk-hallway", "booster-t1@4.0.16")):
             config = json.loads((ROOT / f"qualification/configs/{combo_id}.json").read_text(encoding="utf-8"))
             trial = config["trial"]

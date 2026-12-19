@@ -2,7 +2,7 @@
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
     "name": "go1-mujoco-walk-hallway",
-    "robot": "unitree-go1@4.0.18",
+    "robot": "unitree-go1@4.0.19",
     "sim": "mujoco@9.3.12",
     "configuration": "playground",
     "scenario": "walk-hallway@0.2.0",
