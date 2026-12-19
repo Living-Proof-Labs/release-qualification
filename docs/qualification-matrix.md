@@ -67,17 +67,20 @@ fail `check-observation`.
 | `go1-mujoco-walk-corner-right` | unitree-go1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
 | `t1-mujoco-walk-corner-left` | booster-t1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
 | `t1-mujoco-walk-corner-right` | booster-t1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
+| `g1-mujoco-walk-hallway-backward-return` | unitree-g1 | mujoco | walk-hallway-backward-return | Straight-hallway backward-return observation on `hallway-open` 0.2.0 ([robot-capability-specs#65](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/65)). Omits `command` per spec; the robot adapter does not yet declare backward-return support. |
+| `go1-mujoco-walk-hallway-backward-return` | unitree-go1 | mujoco | walk-hallway-backward-return | Straight-hallway backward-return observation on `hallway-open` 0.2.0 ([robot-capability-specs#65](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/65)). Omits `command` per spec; the robot adapter does not yet declare backward-return support. |
+| `t1-mujoco-walk-hallway-backward-return` | booster-t1 | mujoco | walk-hallway-backward-return | Straight-hallway backward-return observation on `hallway-open` 0.2.0 ([robot-capability-specs#65](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/65)). Omits `command` per spec; the robot adapter does not yet declare backward-return support. |
 
 ## Exclusions
 
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
-| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.7.0). |
-| unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane. |
-| unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane. |
-| booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane. |
-| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.7.0). |
-| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.7.0). |
+| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
+| unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane. |
+| unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane. |
+| booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane. |
+| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
+| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
 
 A combination listed under Combinations or Observations is run even when a
 wildcard exclusion would otherwise match it. The check refuses an exclusion that
@@ -85,23 +88,23 @@ names a listed combination or observation exactly.
 
 ## The stack under qualification
 
-The stack is the released livingproof 17.7.0 image, which ships the Go1 and
-Booster T1 robots alongside G1 and locks `livingproof-verifier` 20.14.0,
-`livingproof-results` 4.8.0, `livingproof-reporter` 5.11.0 and
-`livingproof-evaluator-mcp` 2.11.0, which add the `review-instructions` role and
-the `ai-agent` report view. The `env` block and the `uses:`
+The stack is the released livingproof 17.8.0 image, which ships the Go1 and
+Booster T1 robots alongside G1, adds `livingproof-scenario-parameters` 5.4.1 for
+round-trip scenario resolution, and locks `livingproof-verifier` 20.14.1,
+`livingproof-results` 4.8.1, `livingproof-reporter` 5.11.1 and
+`livingproof-evaluator-mcp` 2.11.1. The `env` block and the `uses:`
 pins in the workflow hold it:
 
-- shared image `ghcr.io/living-proof-labs/livingproof:17.7.0`, pinned by its
+- shared image `ghcr.io/living-proof-labs/livingproof:17.8.0`, pinned by its
   multi-architecture index digest. It carries the verifier and every robot,
   simulator and evaluator the configs name, so no combination has package
   overrides. The verifier version a run used is read from its `run.json` and
   recorded;
 - the versions the configs name are the ones the image locks: livingproof-unitree-g1
-  5.0.17, livingproof-unitree-go1 4.0.22, livingproof-booster-t1 4.0.20,
+  5.0.17, livingproof-unitree-go1 4.0.27, livingproof-booster-t1 4.0.20,
   livingproof-sim-mujoco 9.3.14, livingproof-evaluator-run 3.1.26 and
-  livingproof-evaluator-scenario 2.2.14, and for the mock run livingproof-robot
-  4.0.16, livingproof-sim 5.1.18 and livingproof-evaluator 4.4.7. The verifier
+  livingproof-evaluator-scenario 2.5.3, and for the mock run livingproof-robot
+  4.0.17, livingproof-sim 5.1.19 and livingproof-evaluator 4.4.8. The verifier
   refuses a config whose version differs from the installed package;
 - verify-action v1.8.0, livingproof-results-github-actions v4.6.4 and
   report-action v1.10.1, each pinned by full commit and release tag.
@@ -111,12 +114,15 @@ evaluators by exact version, in the same format as the template's config. The G1
 config is the same trial as the template's `.github/livingproof/verify.json` and sets
 no `trial.name`, so its run is recorded under the name the verifier derives,
 `walk-hallway-playground-unitree-g1-mujoco`. It is no longer byte for byte the
-template's file: livingproof 17.7.0 ships newer G1, MuJoCo and evaluator versions
+template's file: livingproof 17.8.0 ships newer G1, MuJoCo and evaluator versions
 than the template's config names, and the verifier refuses a version mismatch.
 The Go1
 and T1 configs also set the trial the robot repositories' own verifier configs run:
 the `playground` configuration, `duration_s` 27 and a forward
-`velocity_command` of 0.5 m/s.
+`velocity_command` of 0.5 m/s. The `walk-hallway-backward-return` observation
+configs set `duration_s` 54 and omit `command` per the scenario specification,
+because none of the three robot adapters yet drive backward return or declare
+`walk-hallway-backward-return` support in their robot manifest.
 
 ## When it runs
 

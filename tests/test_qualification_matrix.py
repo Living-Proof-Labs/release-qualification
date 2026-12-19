@@ -65,7 +65,7 @@ class QualificationMatrixTests(unittest.TestCase):
         for combo in matrix["combinations"]:
             self.assertNotIn("packages", combo)
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
-        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.22"),
+        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.27"),
                                 ("t1-mujoco-walk-hallway", "booster-t1@4.0.20")):
             config = json.loads((ROOT / f"qualification/configs/{combo_id}.json").read_text(encoding="utf-8"))
             trial = config["trial"]
@@ -79,7 +79,7 @@ class QualificationMatrixTests(unittest.TestCase):
             self.assertEqual(trial["sim"], g1["trial"]["sim"])
             self.assertEqual(config["evaluators"], g1["evaluators"])
 
-    def test_checked_in_observations_have_all_six_corner_runs(self) -> None:
+    def test_checked_in_observations_have_corner_and_backward_return_runs(self) -> None:
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         observations = matrix["observations"]
         self.assertEqual(
@@ -91,29 +91,37 @@ class QualificationMatrixTests(unittest.TestCase):
                 "go1-mujoco-walk-corner-right",
                 "t1-mujoco-walk-corner-left",
                 "t1-mujoco-walk-corner-right",
+                "g1-mujoco-walk-hallway-backward-return",
+                "go1-mujoco-walk-hallway-backward-return",
+                "t1-mujoco-walk-hallway-backward-return",
             ],
         )
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
         expected_robots = {
             "unitree-g1": "unitree-g1@5.0.17",
-            "unitree-go1": "unitree-go1@4.0.22",
+            "unitree-go1": "unitree-go1@4.0.27",
             "booster-t1": "booster-t1@4.0.20",
         }
         expected_scenarios = {
-            "walk-corner-left": "walk-corner-left@0.3.0",
-            "walk-corner-right": "walk-corner-right@0.2.0",
+            "walk-corner-left": ("walk-corner-left@0.3.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
+            "walk-corner-right": ("walk-corner-right@0.2.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
+            "walk-hallway-backward-return": ("walk-hallway-backward-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
         }
         for obs in observations:
             config = json.loads((ROOT / obs["config"]).read_text(encoding="utf-8"))
             trial = config["trial"]
+            scen_ref, world, duration_s, command = expected_scenarios[obs["scenario"]]
             self.assertEqual(trial["name"], obs["id"])
             self.assertEqual(trial["robot"], expected_robots[obs["robot"]])
             self.assertEqual(trial["sim"], g1["trial"]["sim"])
             self.assertEqual(trial["configuration"], "playground")
-            self.assertEqual(trial["scenario"], expected_scenarios[obs["scenario"]])
-            self.assertEqual(trial["world"], {"id": "hallway-corner", "version": "0.3.0"})
-            self.assertEqual(trial["duration_s"], 27)
-            self.assertEqual(trial["command"], {"velocity_command": [0.5, 0, 0]})
+            self.assertEqual(trial["scenario"], scen_ref)
+            self.assertEqual(trial["world"], world)
+            self.assertEqual(trial["duration_s"], duration_s)
+            if command is None:
+                self.assertNotIn("command", trial)
+            else:
+                self.assertEqual(trial["command"], command)
             self.assertEqual(config["evaluators"], g1["evaluators"])
 
     def test_rejects_duplicate_id_across_combinations_and_observations(self) -> None:
@@ -210,7 +218,7 @@ class QualificationMatrixTests(unittest.TestCase):
     def test_g1_config_is_the_customer_template_config_without_a_trial_name(self) -> None:
         # The G1 slice runs the same trial as verification-report-template's verify.json
         # (verification-report-template#46), which leaves the trial name to the verifier.
-        # livingproof 17.7.0 ships newer G1, MuJoCo and evaluator versions than the
+        # livingproof 17.8.0 ships newer G1, MuJoCo and evaluator versions than the
         # template's config names, so only those exact versions differ from it.
         config = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
@@ -227,7 +235,7 @@ class QualificationMatrixTests(unittest.TestCase):
                 },
                 "evaluators": [
                     {"package": "livingproof-evaluator-run", "version": "3.1.26"},
-                    {"package": "livingproof-evaluator-scenario", "version": "2.2.14"},
+                    {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
                 ],
             },
         )

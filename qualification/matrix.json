@@ -23,7 +23,7 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "qualification/configs/go1-mujoco-walk-hallway.json",
-      "purpose": "Go1 hallway walk from the released image (livingproof 17.7.0 ships livingproof-unitree-go1 4.0.22). The same trial as the Go1 repository's verifier config."
+      "purpose": "Go1 hallway walk from the released image (livingproof 17.8.0 ships livingproof-unitree-go1 4.0.27). The same trial as the Go1 repository's verifier config."
     },
     {
       "id": "t1-mujoco-walk-hallway",
@@ -31,7 +31,7 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "qualification/configs/t1-mujoco-walk-hallway.json",
-      "purpose": "T1 hallway walk from the released image (livingproof 17.7.0 ships livingproof-booster-t1 4.0.20). The same trial as the T1 repository's verifier config."
+      "purpose": "T1 hallway walk from the released image (livingproof 17.8.0 ships livingproof-booster-t1 4.0.20). The same trial as the T1 repository's verifier config."
     }
   ],
   "observations": [
@@ -82,6 +82,30 @@
       "scenario": "walk-corner-right",
       "config": "qualification/configs/t1-mujoco-walk-corner-right.json",
       "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-hallway-backward-return",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-backward-return",
+      "config": "qualification/configs/g1-mujoco-walk-hallway-backward-return.json",
+      "purpose": "Straight-hallway backward-return observation on hallway-open 0.2.0 (robot-capability-specs#65). Omits command per spec; robot adapter does not yet declare backward-return support."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-backward-return",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-backward-return",
+      "config": "qualification/configs/go1-mujoco-walk-hallway-backward-return.json",
+      "purpose": "Straight-hallway backward-return observation on hallway-open 0.2.0 (robot-capability-specs#65). Omits command per spec; robot adapter does not yet declare backward-return support."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-backward-return",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-backward-return",
+      "config": "qualification/configs/t1-mujoco-walk-hallway-backward-return.json",
+      "purpose": "Straight-hallway backward-return observation on hallway-open 0.2.0 (robot-capability-specs#65). Omits command per spec; robot adapter does not yet declare backward-return support."
     }
   ],
   "exclusions": [
@@ -89,37 +113,37 @@
       "robot": "unitree-g1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.7.0)."
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0)."
     },
     {
       "robot": "unitree-g1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane."
     },
     {
       "robot": "unitree-go1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane."
     },
     {
       "robot": "booster-t1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, and walk-hallway-backward-return run in the observations lane."
     },
     {
       "robot": "unitree-go1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.7.0)."
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0)."
     },
     {
       "robot": "booster-t1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.7.0)."
+      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0)."
     }
   ]
 }
