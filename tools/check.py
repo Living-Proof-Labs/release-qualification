@@ -244,28 +244,19 @@ def check_qualify_triggers(text: str) -> list[str]:
     return errors
 
 
-def check_matrix(root: Path) -> list[str]:
-    """Check the qualification matrix and the verifier config each combination names."""
+def _check_entry_list(
+    root: Path,
+    entries: list,
+    section: str,
+    seen_ids: set[str],
+    triples: set[tuple[str, str, str]],
+) -> tuple[list[str], bool, bool]:
+    """Validate matrix combination or observation entries and their verifier configs."""
     errors: list[str] = []
-    matrix_path = root / MATRIX_PATH
-    if not matrix_path.is_file():
-        return [f"Missing {MATRIX_PATH}: the explicit robot x simulator x scenario matrix."]
-    try:
-        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return [f"{MATRIX_PATH} is not valid JSON: {exc}"]
-    if not isinstance(matrix, dict) or matrix.get("format") != MATRIX_FORMAT:
-        return [f"{MATRIX_PATH} must be an object with format {MATRIX_FORMAT!r}."]
-
-    combinations = matrix.get("combinations")
-    if not isinstance(combinations, list) or not combinations:
-        return [f"{MATRIX_PATH} must list at least one combination under 'combinations'."]
-    seen_ids: set[str] = set()
-    triples: set[tuple[str, str, str]] = set()
     has_mock = False
     has_real = False
-    for index, combo in enumerate(combinations):
-        where = f"{MATRIX_PATH} combinations[{index}]"
+    for index, combo in enumerate(entries):
+        where = f"{MATRIX_PATH} {section}[{index}]"
         if not isinstance(combo, dict):
             errors.append(f"{where} must be an object.")
             continue
@@ -326,11 +317,44 @@ def check_matrix(root: Path) -> list[str]:
             isinstance(ev, dict) and ev.get("package") and ev.get("version") for ev in evaluators
         ):
             errors.append(f"{combo['config']} must name each evaluator by package and exact version.")
+    return errors, has_mock, has_real
+
+
+def check_matrix(root: Path) -> list[str]:
+    """Check the qualification matrix and the verifier config each combination names."""
+    errors: list[str] = []
+    matrix_path = root / MATRIX_PATH
+    if not matrix_path.is_file():
+        return [f"Missing {MATRIX_PATH}: the explicit robot x simulator x scenario matrix."]
+    try:
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"{MATRIX_PATH} is not valid JSON: {exc}"]
+    if not isinstance(matrix, dict) or matrix.get("format") != MATRIX_FORMAT:
+        return [f"{MATRIX_PATH} must be an object with format {MATRIX_FORMAT!r}."]
+
+    combinations = matrix.get("combinations")
+    if not isinstance(combinations, list) or not combinations:
+        return [f"{MATRIX_PATH} must list at least one combination under 'combinations'."]
+    seen_ids: set[str] = set()
+    triples: set[tuple[str, str, str]] = set()
+    combo_errors, has_mock, has_real = _check_entry_list(root, combinations, "combinations", seen_ids, triples)
+    errors.extend(combo_errors)
 
     if not has_mock:
         errors.append(f"{MATRIX_PATH} must keep one inexpensive mock combination (robot 'mock', sim 'mock').")
     if not has_real:
         errors.append(f"{MATRIX_PATH} must include at least one real robot and simulator combination.")
+
+    has_observations = False
+    if "observations" in matrix:
+        observations = matrix["observations"]
+        if not isinstance(observations, list):
+            errors.append(f"{MATRIX_PATH} 'observations' must be a list when present.")
+        else:
+            obs_errors, _, _ = _check_entry_list(root, observations, "observations", seen_ids, triples)
+            errors.extend(obs_errors)
+            has_observations = bool(observations)
 
     exclusions = matrix.get("exclusions")
     if not isinstance(exclusions, list) or not exclusions:
@@ -352,7 +376,10 @@ def check_matrix(root: Path) -> list[str]:
     else:
         text = workflow.read_text(encoding="utf-8")
         errors.extend(check_qualify_triggers(text))
-        for command in ("tools/qualify.py plan", "tools/qualify.py evidence", "tools/qualify.py record"):
+        required_commands = ["tools/qualify.py plan", "tools/qualify.py evidence", "tools/qualify.py record"]
+        if has_observations:
+            required_commands.append("tools/qualify.py check-observation")
+        for command in required_commands:
             if command not in text:
                 errors.append(f"{QUALIFY_WORKFLOW} must call {command!r}; the decisions live in tested code.")
         if "fail-fast: false" not in text:

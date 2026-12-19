@@ -1,0 +1,32 @@
+{
+  "format": "livingproof-verifier-config/2.0.0",
+  "trial": {
+    "name": "g1-mujoco-walk-corner-left",
+    "robot": "unitree-g1@5.0.17",
+    "sim": "mujoco@9.3.14",
+    "configuration": "playground",
+    "scenario": "walk-corner-left@0.3.0",
+    "world": {
+      "id": "hallway-corner",
+      "version": "0.3.0"
+    },
+    "duration_s": 27,
+    "command": {
+      "velocity_command": [
+        0.5,
+        0,
+        0
+      ]
+    }
+  },
+  "evaluators": [
+    {
+      "package": "livingproof-evaluator-run",
+      "version": "3.1.26"
+    },
+    {
+      "package": "livingproof-evaluator-scenario",
+      "version": "2.2.14"
+    }
+  ]
+}

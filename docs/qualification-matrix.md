@@ -22,14 +22,37 @@ never implies the full product of every robot, simulator and scenario.
 | `go1-mujoco-walk-hallway` | unitree-go1 | mujoco | walk-hallway | Go1 hallway walk from the released image. The same trial as the Go1 repository's verifier config. |
 | `t1-mujoco-walk-hallway` | booster-t1 | mujoco | walk-hallway | T1 hallway walk from the released image. The same trial as the T1 repository's verifier config. |
 
+## Observations
+
+Observations run in a separate `observe` job in `.github/workflows/qualify.yml`
+with `fail-fast: false`. They publish their Results, reports and review offers
+using the exact same released Actions, so honest `FAIL` verdicts are preserved
+and visible in the [report history](qualification-history.md). They are never
+counted by `tools/qualify.py record` and never enter `qualification/last-passing.json`.
+
+An observation job passes when `tools/qualify.py check-observation` confirms a
+decodable `run.json`, matching scenario and world identity (with SHA-256 digests),
+passing `livingproof-run-integrity`, and a recorded `PASS` or `FAIL` verdict
+from at least one other evaluator. System errors, missing results,
+`INCONCLUSIVE` verdicts, or integrity failures still fail the job distinctly.
+
+| Id | Robot | Simulator | Scenario | Why it is in observations |
+| --- | --- | --- | --- | --- |
+| `g1-mujoco-walk-corner-left` | unitree-g1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
+| `g1-mujoco-walk-corner-right` | unitree-g1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
+| `go1-mujoco-walk-corner-left` | unitree-go1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
+| `go1-mujoco-walk-corner-right` | unitree-go1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
+| `t1-mujoco-walk-corner-left` | booster-t1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
+| `t1-mujoco-walk-corner-right` | booster-t1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
+
 ## Exclusions
 
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
 | unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.3). |
-| unitree-g1 | mujoco | any other | Only walk-hallway is in the first slice. Add other scenarios deliberately, one combination at a time. |
-| unitree-go1 | mujoco | any other | Only walk-hallway is qualified for Go1. Add other scenarios deliberately, one combination at a time. |
-| booster-t1 | mujoco | any other | Only walk-hallway is qualified for T1. Add other scenarios deliberately, one combination at a time. |
+| unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane. |
+| unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane. |
+| booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane. |
 | unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.3). |
 | booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.3). |
 

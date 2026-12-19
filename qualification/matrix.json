@@ -34,6 +34,56 @@
       "purpose": "T1 hallway walk from the released image (livingproof 17.6.3 ships livingproof-booster-t1 4.0.19). The same trial as the T1 repository's verifier config."
     }
   ],
+  "observations": [
+    {
+      "id": "g1-mujoco-walk-corner-left",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-left",
+      "config": "qualification/configs/g1-mujoco-walk-corner-left.json",
+      "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-corner-right",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-right",
+      "config": "qualification/configs/g1-mujoco-walk-corner-right.json",
+      "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-corner-left",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-left",
+      "config": "qualification/configs/go1-mujoco-walk-corner-left.json",
+      "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-corner-right",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-right",
+      "config": "qualification/configs/go1-mujoco-walk-corner-right.json",
+      "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-corner-left",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-left",
+      "config": "qualification/configs/t1-mujoco-walk-corner-left.json",
+      "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-corner-right",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-corner-right",
+      "config": "qualification/configs/t1-mujoco-walk-corner-right.json",
+      "purpose": "Corner observation on hallway-corner 0.3.0 (livingproof-verifier#148). Records the measured verdict without blocking last-passing promotion."
+    }
+  ],
   "exclusions": [
     {
       "robot": "unitree-g1",
@@ -45,19 +95,19 @@
       "robot": "unitree-g1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the first slice. Add other scenarios deliberately, one combination at a time."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane."
     },
     {
       "robot": "unitree-go1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is qualified for Go1. Add other scenarios deliberately, one combination at a time."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane."
     },
     {
       "robot": "booster-t1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is qualified for T1. Add other scenarios deliberately, one combination at a time."
+      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left and walk-corner-right run in the observations lane."
     },
     {
       "robot": "unitree-go1",

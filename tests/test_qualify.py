@@ -192,7 +192,9 @@ class PlanTests(RepositoryCopy):
         self.assertEqual(outputs["candidate-wheel"], "")
         self.assertEqual(outputs["packages"], BASE_PACKAGES)
         self.assertEqual(json.loads(outputs["combinations"]), self.combinations())
+        self.assertEqual(json.loads(outputs["observations"]), qualify.load_observations(self.root))
         self.assertNotIn("\n", outputs["combinations"])
+        self.assertNotIn("\n", outputs["observations"])
 
     def test_candidate_plan_on_pull_request(self) -> None:
         self.write_candidate(candidate_doc())
@@ -220,7 +222,10 @@ class PlanTests(RepositoryCopy):
                                  "--verifier-version", BASE_VERIFIER, "--packages", BASE_PACKAGES])
         self.assertEqual(code, 0)
         keys = [line.split("=", 1)[0] for line in out.getvalue().splitlines()]
-        self.assertEqual(keys, ["combinations", "label", "candidate", "candidate-wheel", "verifier-version", "packages"])
+        self.assertEqual(
+            keys,
+            ["combinations", "observations", "label", "candidate", "candidate-wheel", "verifier-version", "packages"],
+        )
         self.write_candidate(candidate_doc())
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
@@ -446,11 +451,119 @@ class CheckLastPassingTests(RepositoryCopy):
         self.assertTrue(any("release-qualification-last-passing/1" in e for e in errors), errors)
 
 
+class ObservationTests(RepositoryCopy):
+    def obs_combo(self) -> dict:
+        return qualify.load_observations(self.root)[0]
+
+    def obs_run(self, verdict: str = "FAIL", integrity: str = "PASS", scenario_verdict: str = "FAIL") -> dict:
+        doc = run_json("g1-mujoco-walk-corner-left", verdict=verdict)
+        doc["scenario"] = {"id": "walk-corner-left", "version": "0.3.0", "sha256": "1" * 64}
+        doc["world"] = {"id": "hallway-corner", "version": "0.3.0", "sha256": "2" * 64}
+        doc["evaluators"] = [
+            {"id": "livingproof-run-integrity", "version": "3.1.26", "verdict": integrity},
+            {"id": "livingproof-scenario", "version": "2.2.14", "verdict": scenario_verdict},
+        ]
+        return doc
+
+    def test_accepts_measured_fail_or_pass_with_passing_integrity(self) -> None:
+        combo = self.obs_combo()
+        for verdict in ("FAIL", "PASS"):
+            with self.subTest(verdict=verdict):
+                summary = qualify.check_observation(
+                    self.root,
+                    self.obs_run(verdict=verdict, integrity="PASS", scenario_verdict=verdict),
+                    combo,
+                )
+                self.assertEqual(summary["verdict"], verdict)
+                self.assertEqual(summary["integrity_verdict"], "PASS")
+                self.assertEqual(len(summary["evaluators"]), 2)
+
+    def test_rejects_observation_evidence_in_last_passing_record(self) -> None:
+        combo = self.combinations()[0]
+        obs_ev = qualify.build_evidence(
+            run_json(combo["id"]), combo, "baseline", "", "", BASE_VERIFIER, BASE_PACKAGES, lane="observation"
+        )
+        self.assertEqual(obs_ev["lane"], "observation")
+        items = [obs_ev] + [
+            qualify.build_evidence(run_json(c["id"]), c, "baseline", "", "", BASE_VERIFIER, BASE_PACKAGES)
+            for c in self.combinations()[1:]
+        ]
+        with self.assertRaisesRegex(qualify.QualifyError, "Observation evidence is never recorded"):
+            qualify.build_record(
+                self.root,
+                items,
+                "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n",
+                RUNTIME,
+                COMMIT,
+                "123",
+                RUN_URL,
+            )
+
+    def test_rejects_inconclusive_integrity_failure_missing_evaluator_and_bad_refs(self) -> None:
+        combo = self.obs_combo()
+        cases = []
+
+        bad_verdict = self.obs_run(verdict="INCONCLUSIVE")
+        cases.append((bad_verdict, "Observation verdict is 'INCONCLUSIVE'"))
+
+        bad_integrity = self.obs_run(integrity="FAIL")
+        cases.append((bad_integrity, "must report PASS"))
+
+        missing_integrity = self.obs_run()
+        missing_integrity["evaluators"] = [missing_integrity["evaluators"][1]]
+        cases.append((missing_integrity, "found 'missing'"))
+
+        only_integrity = self.obs_run()
+        only_integrity["evaluators"] = [only_integrity["evaluators"][0]]
+        cases.append((only_integrity, "at least one other evaluator"))
+
+        bad_ev_verdict = self.obs_run(scenario_verdict="INCONCLUSIVE")
+        cases.append((bad_ev_verdict, "recorded verdict 'INCONCLUSIVE'"))
+
+        bad_scenario = self.obs_run()
+        bad_scenario["scenario"]["id"] = "walk-hallway"
+        cases.append((bad_scenario, "scenario.id is 'walk-hallway'"))
+
+        bad_world = self.obs_run()
+        bad_world["world"]["version"] = "0.2.0"
+        cases.append((bad_world, "world.version is '0.2.0'"))
+
+        bad_digest = self.obs_run()
+        bad_digest["world"]["sha256"] = "not-a-digest"
+        cases.append((bad_digest, "world.sha256 must be a 64-character"))
+
+        missing_prov = self.obs_run()
+        missing_prov["provenance"]["commit"] = ""
+        cases.append((missing_prov, "provenance.commit must be a non-empty string"))
+
+        for doc, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(qualify.QualifyError, message):
+                qualify.check_observation(self.root, doc, combo)
+
+    def test_cli_check_observation_handles_missing_and_valid_runs(self) -> None:
+        combo_json = json.dumps(self.obs_combo())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = qualify.main(["--root", str(self.root), "check-observation", "--run-json", "", "--combination", combo_json])
+        self.assertEqual(code, 2)
+        self.assertIn("No run.json was produced", err.getvalue())
+
+        run_path = self.root / "obs-run.json"
+        run_path.write_text(json.dumps(self.obs_run(verdict="FAIL")), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = qualify.main([
+                "--root", str(self.root), "check-observation", "--run-json", str(run_path), "--combination", combo_json
+            ])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["verdict"], "FAIL")
+
+
 class WorkflowWiringTests(RepositoryCopy):
     def test_rejects_workflow_without_the_tool(self) -> None:
         workflow = self.root / ".github/workflows/qualify.yml"
         text = workflow.read_text(encoding="utf-8")
-        for command in ("plan", "evidence", "record"):
+        for command in ("plan", "evidence", "record", "check-observation"):
             with self.subTest(command=command):
                 workflow.write_text(text.replace(f"tools/qualify.py {command}", "true"), encoding="utf-8")
                 errors = repo_check.check_matrix(self.root)
