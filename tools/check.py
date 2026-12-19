@@ -271,7 +271,8 @@ def _check_entry_list(
         if not COMBINATION_ID_RE.match(combo_id):
             errors.append(f"{where} id {combo_id!r} must be lowercase words joined by '-', for example 'g1-mujoco-walk-hallway'.")
         if combo_id in seen_ids:
-            errors.append(f"{where} repeats combination id {combo_id!r}.")
+            label = "observation" if section == "observations" else "combination"
+            errors.append(f"{where} repeats {label} id {combo_id!r}.")
         seen_ids.add(combo_id)
         triples.add((combo["robot"], combo["sim"], combo["scenario"]))
         if combo["robot"] == "mock" and combo["sim"] == "mock":
@@ -376,14 +377,30 @@ def check_matrix(root: Path) -> list[str]:
     else:
         text = workflow.read_text(encoding="utf-8")
         errors.extend(check_qualify_triggers(text))
-        required_commands = ["tools/qualify.py plan", "tools/qualify.py evidence", "tools/qualify.py record"]
-        if has_observations:
-            required_commands.append("tools/qualify.py check-observation")
-        for command in required_commands:
+        for command in ("tools/qualify.py plan", "tools/qualify.py evidence", "tools/qualify.py record"):
             if command not in text:
                 errors.append(f"{QUALIFY_WORKFLOW} must call {command!r}; the decisions live in tested code.")
-        if "fail-fast: false" not in text:
+        qualify_job = _job_block(text, "qualify") or ""
+        if "fail-fast: false" not in qualify_job:
             errors.append(f"{QUALIFY_WORKFLOW} must set fail-fast: false so every combination records a result.")
+        record_job = _job_block(text, "record") or ""
+        if not re.search(r"^\s{4}needs:\s*\[plan,\s*qualify\]\s*$", record_job, re.M):
+            errors.append(f"{QUALIFY_WORKFLOW} record job must declare needs: [plan, qualify].")
+        if "pattern: qualification-baseline-evidence-" not in record_job:
+            errors.append(f"{QUALIFY_WORKFLOW} record job must download only qualification-baseline-evidence-* artifacts.")
+        if has_observations:
+            observe_job = _job_block(text, "observe")
+            if observe_job is None:
+                errors.append(f"{QUALIFY_WORKFLOW} must define an observe job when observations are listed.")
+            else:
+                if "fail-fast: false" not in observe_job:
+                    errors.append(f"{QUALIFY_WORKFLOW} observe job must set fail-fast: false.")
+                if "needs.plan.outputs.label == 'baseline'" not in observe_job:
+                    errors.append(f"{QUALIFY_WORKFLOW} observe job must run only on baseline runs.")
+                if "--lane observation" not in observe_job:
+                    errors.append(f"{QUALIFY_WORKFLOW} observe job must pass --lane observation to evidence.")
+                if "tools/qualify.py check-observation" not in observe_job:
+                    errors.append(f"{QUALIFY_WORKFLOW} observe job must call 'tools/qualify.py check-observation'.")
 
     verify_wf = root / ".github/workflows/verify.yml"
     if verify_wf.is_file() and "qualify.yml" in verify_wf.read_text(encoding="utf-8"):

@@ -232,7 +232,7 @@ jobs:
           artifact-name: qualification-${{ needs.plan.outputs.label }}-observation-review-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Keep verifier output from a failed run
-        if: ${{ !cancelled() && steps.verify.outputs.run_id == '' }}
+        if: ${{ !cancelled() && (steps.verify.outputs.run_id == '' || steps.verify.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qualification-${{ needs.plan.outputs.label }}-observation-failed-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -300,7 +300,7 @@ jobs:
         env:
           RUN_JSON: ${{ steps.verify.outputs.run_json }}
           COMBINATION_JSON: ${{ toJSON(matrix) }}
-        run: python3 tools/qualify.py check-observation --run-json "$RUN_JSON" --combination "$COMBINATION_JSON"
+        run: python3 tools/qualify.py check-observation --run-json "$RUN_JSON" --combination "$COMBINATION_JSON" --integrity-evaluator livingproof-run-integrity
 
   record:
     name: Propose the last passing set

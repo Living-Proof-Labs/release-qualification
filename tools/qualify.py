@@ -74,6 +74,8 @@ def load_json(path: Path, what: str) -> object:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise QualifyError(f"Missing {what}: {path}.") from exc
+    except OSError as exc:
+        raise QualifyError(f"Could not read {what} {path}: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise QualifyError(f"{what} {path} is not valid JSON: {exc}") from exc
 
@@ -269,9 +271,12 @@ def _check_digest_ref(doc: dict, field: str, expected_id: str, expected_version:
         raise QualifyError(f"run.json has no {field} object matching {expected_id!r}.")
     if item.get("id") != expected_id:
         raise QualifyError(f"run.json {field}.id is {item.get('id')!r}, expected {expected_id!r}.")
-    if expected_version is not None and item.get("version") != expected_version:
+    version = item.get("version")
+    if not isinstance(version, str) or not version.strip():
+        raise QualifyError(f"run.json {field}.version must be a non-empty string.")
+    if expected_version is not None and version != expected_version:
         raise QualifyError(
-            f"run.json {field}.version is {item.get('version')!r}, expected {expected_version!r}."
+            f"run.json {field}.version is {version!r}, expected {expected_version!r}."
         )
     digest = item.get("sha256")
     if not isinstance(digest, str) or not SHA256_RE.match(digest):
@@ -294,19 +299,29 @@ def check_observation(
             f"Observation verdict is {verdict!r}; expected one of {list(VALID_OBSERVATION_VERDICTS)} "
             "(missing, INCONCLUSIVE, or errored results stay distinct from measured PASS/FAIL verdicts)."
         )
-    for field in (
-        "provenance.verifier_version",
-        "provenance.commit",
-        "provenance.ci_run_url",
-        "provenance.image.ref",
-        "provenance.image.digest",
-    ):
-        _require_nonempty_str(run, field)
+    _require_nonempty_str(run, "provenance.verifier_version")
+    commit = _require_nonempty_str(run, "provenance.commit")
+    if not COMMIT_RE.match(commit):
+        raise QualifyError(f"run.json provenance.commit {commit!r} must be a 40-character lowercase hex commit.")
+    run_url = _require_nonempty_str(run, "provenance.ci_run_url")
+    if not RUN_URL_RE.match(run_url):
+        raise QualifyError(
+            f"run.json provenance.ci_run_url {run_url!r} must be a GitHub Actions run URL."
+        )
+    _require_nonempty_str(run, "provenance.image.ref")
+    image_digest = _require_nonempty_str(run, "provenance.image.digest")
+    if not re.match(r"^sha256:[0-9a-f]{64}$", image_digest):
+        raise QualifyError(
+            f"run.json provenance.image.digest {image_digest!r} must be a sha256:<64 hex> digest."
+        )
 
     config_rel = combination.get("config")
-    config = None
-    if isinstance(config_rel, str) and (root / config_rel).is_file():
-        config = load_json(root / config_rel, f"observation config {config_rel}")
+    if not isinstance(config_rel, str) or not config_rel.strip():
+        raise QualifyError("Observation combination must specify a non-empty 'config' path.")
+    config_path = root / config_rel
+    if not config_path.is_file():
+        raise QualifyError(f"Missing observation config: {config_rel}.")
+    config = load_json(config_path, f"observation config {config_rel}")
     trial = config.get("trial") if isinstance(config, dict) and isinstance(config.get("trial"), dict) else {}
     scenario_ref = trial.get("scenario")
     if isinstance(scenario_ref, str) and scenario_ref.count("@") == 1:
@@ -326,13 +341,18 @@ def check_observation(
     for ev in evaluators:
         if not isinstance(ev, dict) or not isinstance(ev.get("id"), str) or not ev["id"].strip():
             raise QualifyError("run.json evaluator entries must be objects with a non-empty id.")
+        if ev["id"] in by_id:
+            raise QualifyError(f"run.json repeats evaluator id {ev['id']!r}.")
+        ev_version = ev.get("version")
+        if not isinstance(ev_version, str) or not ev_version.strip():
+            raise QualifyError(f"Evaluator {ev['id']!r} must record a non-empty version.")
         ev_verdict = ev.get("verdict")
         if ev_verdict not in VALID_OBSERVATION_VERDICTS:
             raise QualifyError(
                 f"Evaluator {ev['id']!r} recorded verdict {ev_verdict!r}; expected one of "
                 f"{list(VALID_OBSERVATION_VERDICTS)}."
             )
-        summary = {"id": ev["id"], "version": ev.get("version"), "verdict": ev_verdict}
+        summary = {"id": ev["id"], "version": ev_version, "verdict": ev_verdict}
         parsed.append(summary)
         by_id[ev["id"]] = summary
 
@@ -347,6 +367,11 @@ def check_observation(
     if not others:
         raise QualifyError(
             f"run.json recorded only {integrity_evaluator!r}; at least one other evaluator verdict is required."
+        )
+    expected_verdict = "FAIL" if any(ev["verdict"] == "FAIL" for ev in parsed) else "PASS"
+    if verdict != expected_verdict:
+        raise QualifyError(
+            f"Top-level verdict {verdict!r} is inconsistent with evaluator verdicts (expected {expected_verdict!r})."
         )
     return {
         "id": run_id,
@@ -363,6 +388,8 @@ def build_evidence(run: dict, combination: dict, label: str, candidate: str, can
         raise QualifyError(f"Label {label!r} must be 'baseline' or 'candidate'.")
     if lane not in VALID_LANES:
         raise QualifyError(f"Lane {lane!r} must be one of {list(VALID_LANES)}.")
+    if lane == "observation" and label != "baseline":
+        raise QualifyError("Observation-lane evidence is recorded for baseline runs only.")
     if (label == "candidate") != bool(candidate):
         raise QualifyError("A candidate label needs the candidate spec, and a baseline label must not have one.")
     evaluators = run.get("evaluators") if isinstance(run.get("evaluators"), list) else []
@@ -592,7 +619,13 @@ def main(argv: list[str] | None = None) -> int:
             if not args.run_json.strip():
                 raise QualifyError("Missing run.json path; the verifier did not record a run.")
             run = load_json(Path(args.run_json), "run.json")
-            evidence = build_evidence(run, json.loads(args.combination), args.label, args.candidate,
+            try:
+                combination = json.loads(args.combination)
+            except json.JSONDecodeError as exc:
+                raise QualifyError(f"Combination is not valid JSON: {exc}") from exc
+            if not isinstance(combination, dict):
+                raise QualifyError("Combination must be a JSON object.")
+            evidence = build_evidence(run, combination, args.label, args.candidate,
                                       args.candidate_wheel, args.verifier_version, args.packages,
                                       lane=args.lane)
             out = Path(args.out)

@@ -25,25 +25,36 @@ never implies the full product of every robot, simulator and scenario.
 ## Observations
 
 Observations run in a separate `observe` job in `.github/workflows/qualify.yml`
-with `fail-fast: false`. They publish their Results, reports and review offers
-using the exact same released Actions, so honest `FAIL` verdicts are preserved
-and visible in the [report history](qualification-history.md). They are never
-counted by `tools/qualify.py record` and never enter `qualification/last-passing.json`.
+with `fail-fast: false`, on baseline runs only (skipped on candidate overlay
+pull requests because `observe` checks `needs.plan.outputs.label == 'baseline'`).
+They publish their Results, reports and review offers using the exact same
+released Actions, saving `qualification-baseline-observation-report-*`,
+`qualification-baseline-observation-review-report-*`,
+`qualification-baseline-observation-evidence-*`, and (on failure)
+`qualification-baseline-observation-failed-*` artifacts. Honest `FAIL` verdicts
+are preserved and included in the [report history](qualification-history.md)
+for runs on `main` (pull request runs remain workflow artifacts because
+`tools/manual/prepare_reports.py` reads default-branch artifacts only). They are
+never counted by `tools/qualify.py record` and never enter
+`qualification/last-passing.json`.
 
 An observation job passes when `tools/qualify.py check-observation` confirms a
 decodable `run.json`, matching scenario and world identity (with SHA-256 digests),
-passing `livingproof-run-integrity`, and a recorded `PASS` or `FAIL` verdict
-from at least one other evaluator. System errors, missing results,
-`INCONCLUSIVE` verdicts, or integrity failures still fail the job distinctly.
+complete provenance, passing `livingproof-run-integrity`, a recorded `PASS` or
+`FAIL` verdict from at least one other evaluator, and a top-level verdict
+consistent with the evaluators. System errors that cause `Verify` to exit
+non-zero fail the `Verify` step (skipping `check-observation`), while recorded
+`INCONCLUSIVE` verdicts, missing/malformed evidence, or integrity failures fail
+`check-observation` if `Verify` exits 0.
 
 | Id | Robot | Simulator | Scenario | Why it is in observations |
 | --- | --- | --- | --- | --- |
-| `g1-mujoco-walk-corner-left` | unitree-g1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
-| `g1-mujoco-walk-corner-right` | unitree-g1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
-| `go1-mujoco-walk-corner-left` | unitree-go1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
-| `go1-mujoco-walk-corner-right` | unitree-go1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
-| `t1-mujoco-walk-corner-left` | booster-t1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
-| `t1-mujoco-walk-corner-right` | booster-t1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 (`livingproof-verifier#148`). |
+| `g1-mujoco-walk-corner-left` | unitree-g1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
+| `g1-mujoco-walk-corner-right` | unitree-g1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
+| `go1-mujoco-walk-corner-left` | unitree-go1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
+| `go1-mujoco-walk-corner-right` | unitree-go1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
+| `t1-mujoco-walk-corner-left` | booster-t1 | mujoco | walk-corner-left | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
+| `t1-mujoco-walk-corner-right` | booster-t1 | mujoco | walk-corner-right | Corner observation on `hallway-corner` 0.3.0 ([livingproof-verifier#148](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/148)). |
 
 ## Exclusions
 
@@ -56,9 +67,9 @@ from at least one other evaluator. System errors, missing results,
 | unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.3). |
 | booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.6.3). |
 
-A combination listed under Combinations is run even when a wildcard exclusion
-would otherwise match it. The check refuses an exclusion that names a listed
-combination exactly.
+A combination listed under Combinations or Observations is run even when a
+wildcard exclusion would otherwise match it. The check refuses an exclusion that
+names a listed combination or observation exactly.
 
 ## The stack under qualification
 
@@ -133,15 +144,19 @@ never reported as a pass.
 
 ## Change the matrix
 
-1. Add or remove a combination in `qualification/matrix.json` and its config in
+1. Add or remove a baseline combination under `combinations`, or an observation
+   under `observations`, in `qualification/matrix.json` and its config in
    `qualification/configs/`. A config's `trial.name`, if it sets one, is the
-   combination id; it may leave the name out, as the customer template does, so
-   the verifier derives it. Its robot, simulator and scenario references match
-   the matrix entry.
+   entry id; it may leave the name out, as the customer template does, so the
+   verifier derives it. Its robot, simulator and scenario references match the
+   matrix entry.
 2. Update the exclusions so nothing is silently left out.
-3. Run `task verify`. The check in `tools/check.py` refuses a matrix that
-   has no mock combination, no real combination, no stated exclusions, an
-   unknown field, or a config that does not match its entry.
+3. Run `task verify`. The check in `tools/check.py` refuses a matrix that has
+   no mock combination, no real combination, no stated exclusions, an unknown
+   field, a duplicate id across `combinations` and `observations`, an exact
+   exclusion matching a combination or observation, a config that does not match
+   its entry, or missing `observe`/`check-observation` wiring when observations
+   are listed.
 4. Open a pull request. The Qualify workflow runs the changed matrix on it.
 
 ## Overlay one candidate library

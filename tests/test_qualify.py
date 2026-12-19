@@ -536,17 +536,123 @@ class ObservationTests(RepositoryCopy):
         missing_prov["provenance"]["commit"] = ""
         cases.append((missing_prov, "provenance.commit must be a non-empty string"))
 
+        bad_commit = self.obs_run()
+        bad_commit["provenance"]["commit"] = "not-a-sha"
+        cases.append((bad_commit, "40-character lowercase hex commit"))
+
+        bad_url = self.obs_run()
+        bad_url["provenance"]["ci_run_url"] = "https://example.com/run/1"
+        cases.append((bad_url, "GitHub Actions run URL"))
+
+        bad_img_digest = self.obs_run()
+        bad_img_digest["provenance"]["image"]["digest"] = "sha256:bad"
+        cases.append((bad_img_digest, "sha256:<64 hex>"))
+
+        dup_eval = self.obs_run(verdict="FAIL", integrity="PASS", scenario_verdict="FAIL")
+        dup_eval["evaluators"] = [
+            {"id": "livingproof-run-integrity", "version": "3.1.26", "verdict": "FAIL"},
+            {"id": "livingproof-run-integrity", "version": "3.1.26", "verdict": "PASS"},
+            {"id": "livingproof-scenario", "version": "2.2.14", "verdict": "FAIL"},
+        ]
+        cases.append((dup_eval, "repeats evaluator id 'livingproof-run-integrity'"))
+
+        inconsistent_pass = self.obs_run(verdict="PASS", integrity="PASS", scenario_verdict="FAIL")
+        cases.append((inconsistent_pass, "expected 'FAIL'"))
+
+        inconsistent_fail = self.obs_run(verdict="FAIL", integrity="PASS", scenario_verdict="PASS")
+        cases.append((inconsistent_fail, "expected 'PASS'"))
+
+        empty_evals = self.obs_run()
+        empty_evals["evaluators"] = []
+        cases.append((empty_evals, "at least one evaluator result"))
+
+        none_eval = self.obs_run()
+        none_eval["evaluators"][1]["verdict"] = "NONE"
+        cases.append((none_eval, "recorded verdict 'NONE'"))
+
+        missing_ev_ver = self.obs_run()
+        missing_ev_ver["evaluators"][1]["version"] = ""
+        cases.append((missing_ev_ver, "must record a non-empty version"))
+
+        missing_ev_id = self.obs_run()
+        missing_ev_id["evaluators"][1]["id"] = " "
+        cases.append((missing_ev_id, "non-empty id"))
+
+        missing_world = self.obs_run()
+        del missing_world["world"]
+        cases.append((missing_world, "has no world object"))
+
+        missing_scen = self.obs_run()
+        del missing_scen["scenario"]
+        cases.append((missing_scen, "has no scenario object"))
+
+        missing_scen_ver = self.obs_run()
+        missing_scen_ver["scenario"]["version"] = ""
+        cases.append((missing_scen_ver, "scenario.version must be a non-empty string"))
+
         for doc, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(qualify.QualifyError, message):
                 qualify.check_observation(self.root, doc, combo)
 
+        with self.assertRaisesRegex(qualify.QualifyError, "Missing observation config"):
+            qualify.check_observation(self.root, self.obs_run(), {"id": "x", "config": "qualification/configs/missing.json"})
+        with self.assertRaisesRegex(qualify.QualifyError, "non-empty 'config' path"):
+            qualify.check_observation(self.root, self.obs_run(), {"id": "x"})
+        with self.assertRaisesRegex(qualify.QualifyError, "must be a JSON object"):
+            qualify.check_observation(self.root, [], combo)
+
+    def test_build_evidence_rejects_invalid_lane_and_candidate_observation(self) -> None:
+        combo = self.obs_combo()
+        with self.assertRaisesRegex(qualify.QualifyError, "Lane 'side' must be one of"):
+            qualify.build_evidence(self.obs_run(), combo, "baseline", "", "", BASE_VERIFIER, BASE_PACKAGES, lane="side")
+        with self.assertRaisesRegex(qualify.QualifyError, "baseline runs only"):
+            qualify.build_evidence(
+                self.obs_run(), combo, "candidate", "livingproof-evaluator-scenario=2.2.6", "",
+                BASE_VERIFIER, BASE_PACKAGES, lane="observation",
+            )
+
+    def test_load_observations_handles_empty_and_invalid_values(self) -> None:
+        matrix_path = self.root / qualify.MATRIX_PATH
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+        matrix["observations"] = []
+        matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+        self.assertEqual(qualify.load_observations(self.root), [])
+        matrix["observations"] = {}
+        matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+        with self.assertRaisesRegex(qualify.QualifyError, "must be a list"):
+            qualify.plan(self.root, "workflow_dispatch", BASE_VERIFIER, BASE_PACKAGES)
+
     def test_cli_check_observation_handles_missing_and_valid_runs(self) -> None:
         combo_json = json.dumps(self.obs_combo())
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            code = qualify.main(["--root", str(self.root), "check-observation", "--run-json", "", "--combination", combo_json])
-        self.assertEqual(code, 2)
-        self.assertIn("No run.json was produced", err.getvalue())
+        for label, argv, expected in (
+            ("empty path", ["check-observation", "--run-json", "", "--combination", combo_json], "No run.json was produced"),
+            ("missing file", ["check-observation", "--run-json", str(self.root / "nope.json"), "--combination", combo_json], "Missing run.json"),
+            ("directory", ["check-observation", "--run-json", str(self.root), "--combination", combo_json], "Could not read run.json"),
+            ("evidence bad combo", ["evidence", "--run-json", str(self.root / "obs-bad.json"), "--combination", "[]", "--label", "baseline", "--out", str(self.root / "out.json")], "Combination must be a JSON object"),
+        ):
+            with self.subTest(label=label):
+                if label == "evidence bad combo":
+                    (self.root / "obs-bad.json").write_text(json.dumps(self.obs_run()), encoding="utf-8")
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = qualify.main(["--root", str(self.root), *argv])
+                self.assertEqual(code, 2)
+                self.assertIn(expected, err.getvalue())
+
+        bad_json = self.root / "bad.json"
+        bad_json.write_text("{", encoding="utf-8")
+        for label, argv, expected in (
+            ("malformed run.json", ["check-observation", "--run-json", str(bad_json), "--combination", combo_json], "not valid JSON"),
+            ("bad combo json", ["check-observation", "--run-json", str(self.root / "obs-run.json"), "--combination", "{"], "not valid JSON"),
+            ("non-object combo", ["check-observation", "--run-json", str(self.root / "obs-run.json"), "--combination", "[]"], "must be a JSON object"),
+        ):
+            with self.subTest(label=label):
+                (self.root / "obs-run.json").write_text(json.dumps(self.obs_run(verdict="FAIL")), encoding="utf-8")
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = qualify.main(["--root", str(self.root), *argv])
+                self.assertEqual(code, 2)
+                self.assertIn(expected, err.getvalue())
 
         run_path = self.root / "obs-run.json"
         run_path.write_text(json.dumps(self.obs_run(verdict="FAIL")), encoding="utf-8")
@@ -568,6 +674,29 @@ class WorkflowWiringTests(RepositoryCopy):
                 workflow.write_text(text.replace(f"tools/qualify.py {command}", "true"), encoding="utf-8")
                 errors = repo_check.check_matrix(self.root)
                 self.assertTrue(any(f"tools/qualify.py {command}" in e for e in errors), errors)
+        workflow.write_text(text, encoding="utf-8")
+
+    def test_rejects_observe_and_record_isolation_regressions(self) -> None:
+        workflow = self.root / ".github/workflows/qualify.yml"
+        text = workflow.read_text(encoding="utf-8")
+        cases = (
+            ("needs: [plan, qualify]", "needs: [plan, qualify, observe]", "record job must declare needs: [plan, qualify]"),
+            ("pattern: qualification-baseline-evidence-", "pattern: qualification-*-evidence-", "qualification-baseline-evidence-*"),
+            ("--lane observation", "--lane baseline", "pass --lane observation"),
+            ("if: ${{ needs.plan.outputs.observations != '[]' && needs.plan.outputs.label == 'baseline' }}", "if: ${{ needs.plan.outputs.observations != '[]' }}", "only on baseline runs"),
+        )
+        for old, new, message in cases:
+            with self.subTest(message=message):
+                self.assertIn(old, text)
+                workflow.write_text(text.replace(old, new, 1), encoding="utf-8")
+                errors = repo_check.check_matrix(self.root)
+                self.assertTrue(any(message in e for e in errors), errors)
+        # Replacing fail-fast only inside observe must still fail check_matrix.
+        marker = "\n  observe:\n"
+        head, tail = text.split(marker, 1)
+        workflow.write_text(head + marker + tail.replace("fail-fast: false", "fail-fast: true", 1), encoding="utf-8")
+        errors = repo_check.check_matrix(self.root)
+        self.assertTrue(any("observe job must set fail-fast: false" in e for e in errors), errors)
         workflow.write_text(text, encoding="utf-8")
 
 

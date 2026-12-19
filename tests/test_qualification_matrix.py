@@ -120,7 +120,21 @@ class QualificationMatrixTests(unittest.TestCase):
         matrix = self._matrix()
         matrix["observations"][0]["id"] = matrix["combinations"][0]["id"]
         self._write_matrix(matrix)
-        self._assert_error("repeats combination id 'mock-mock'")
+        self._assert_error("repeats observation id 'mock-mock'")
+
+    def test_rejects_duplicate_id_within_observations(self) -> None:
+        matrix = self._matrix()
+        matrix["observations"][1]["id"] = matrix["observations"][0]["id"]
+        self._write_matrix(matrix)
+        self._assert_error(f"repeats observation id '{matrix['observations'][0]['id']}'")
+
+    def test_mock_in_observations_does_not_satisfy_baseline_mock_requirement(self) -> None:
+        matrix = self._matrix()
+        mock_combo = [c for c in matrix["combinations"] if c["robot"] == "mock"][0]
+        matrix["combinations"] = [c for c in matrix["combinations"] if c["robot"] != "mock"]
+        matrix["observations"].append(mock_combo)
+        self._write_matrix(matrix)
+        self._assert_error("must keep one inexpensive mock combination")
 
     def test_rejects_exclusion_of_an_observation(self) -> None:
         matrix = self._matrix()
