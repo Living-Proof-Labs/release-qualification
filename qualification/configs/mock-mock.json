@@ -3,12 +3,12 @@
   "trial": {
     "name": "mock-mock",
     "robot": "mock@4.0.16",
-    "sim": "mock@5.1.17"
+    "sim": "mock@5.1.18"
   },
   "evaluators": [
     {
       "package": "livingproof-evaluator",
-      "version": "4.4.6",
+      "version": "4.4.7",
       "id": "mock-evaluator-pass"
     }
   ]
