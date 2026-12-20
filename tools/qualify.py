@@ -493,11 +493,22 @@ def _fetch(url: str) -> bytes:
         return response.read()
 
 
+GAZEBO_SIM = "gazebo"
+
+
+def split_observations(observations: list[dict], *, sim: str = GAZEBO_SIM) -> tuple[list[dict], list[dict]]:
+    """Partition observations into default-runtime entries and entries for a dedicated simulator runtime."""
+    default_obs = [obs for obs in observations if obs.get("sim") != sim]
+    matched_obs = [obs for obs in observations if obs.get("sim") == sim]
+    return default_obs, matched_obs
+
+
 def plan(root: Path, event_name: str, verifier_version: str, packages: str,
          fetch: Callable[[str], bytes] = _fetch) -> dict[str, str]:
     """Return the GitHub outputs for one Qualify run."""
     combinations = load_combinations(root)
     observations = load_observations(root)
+    default_observations, gazebo_observations = split_observations(observations)
     candidate = read_candidate(root)
     if candidate is not None and not candidate_allowed(event_name):
         raise QualifyError(
@@ -509,7 +520,8 @@ def plan(root: Path, event_name: str, verifier_version: str, packages: str,
     version, specs = overlay(verifier_version, packages, candidate)
     return {
         "combinations": json.dumps(combinations, separators=(",", ":")),
-        "observations": json.dumps(observations, separators=(",", ":")),
+        "observations": json.dumps(default_observations, separators=(",", ":")),
+        "gazebo-observations": json.dumps(gazebo_observations, separators=(",", ":")),
         "label": "candidate" if candidate else "baseline",
         "candidate": f"{candidate['package']}={candidate['version']}" if candidate else "",
         "candidate-wheel": (

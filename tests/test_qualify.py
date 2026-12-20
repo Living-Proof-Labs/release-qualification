@@ -213,14 +213,21 @@ class PlanTests(RepositoryCopy):
     def test_baseline_plan(self) -> None:
         outputs = qualify.plan(self.root, "workflow_dispatch", BASE_VERIFIER, BASE_PACKAGES,
                                fetch=lambda url: self.fail("baseline must not call PyPI"))
+        expected_default, expected_gazebo = qualify.split_observations(qualify.load_observations(self.root))
         self.assertEqual(outputs["label"], "baseline")
         self.assertEqual(outputs["candidate"], "")
         self.assertEqual(outputs["candidate-wheel"], "")
         self.assertEqual(outputs["packages"], BASE_PACKAGES)
         self.assertEqual(json.loads(outputs["combinations"]), self.combinations())
-        self.assertEqual(json.loads(outputs["observations"]), qualify.load_observations(self.root))
+        self.assertEqual(json.loads(outputs["observations"]), expected_default)
+        self.assertEqual(json.loads(outputs["gazebo-observations"]), expected_gazebo)
+        self.assertEqual(len(expected_default), 18)
+        self.assertEqual(len(expected_gazebo), 21)
+        self.assertTrue(all(o["sim"] != "gazebo" for o in expected_default))
+        self.assertTrue(all(o["sim"] == "gazebo" for o in expected_gazebo))
         self.assertNotIn("\n", outputs["combinations"])
         self.assertNotIn("\n", outputs["observations"])
+        self.assertNotIn("\n", outputs["gazebo-observations"])
 
     def test_candidate_plan_on_pull_request(self) -> None:
         self.write_candidate(candidate_doc())
@@ -250,7 +257,16 @@ class PlanTests(RepositoryCopy):
         keys = [line.split("=", 1)[0] for line in out.getvalue().splitlines()]
         self.assertEqual(
             keys,
-            ["combinations", "observations", "label", "candidate", "candidate-wheel", "verifier-version", "packages"],
+            [
+                "combinations",
+                "observations",
+                "gazebo-observations",
+                "label",
+                "candidate",
+                "candidate-wheel",
+                "verifier-version",
+                "packages",
+            ],
         )
         self.write_candidate(candidate_doc())
         err = io.StringIO()
