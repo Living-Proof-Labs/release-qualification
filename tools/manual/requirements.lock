@@ -31,24 +31,25 @@ jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
     # via jsonschema
-livingproof-evaluator-mcp==2.11.0 \
-    --hash=sha256:0b4a54094d14227acaa893a62c8cc74001a2afc99a54c199dc467c5207649e08 \
-    --hash=sha256:aee4e178fb8ad648dd92d19656438ae96067b81d5d85b5292b761d734b557817
+livingproof-evaluator-mcp==2.11.2 \
+    --hash=sha256:9b495e0e01f6ecbf98d1c598e89b2921584f8c98ca042822e4dab686a633980e \
+    --hash=sha256:f08757e5b001ada41c3a69e6b197604f4f94b40910be0dde10d64a5d8048e807
     # via -r tools/manual/requirements.in
-livingproof-reporter==5.11.0 \
-    --hash=sha256:a0ec99f444900d407e1c2c7ddf39b81f801eb835c783112629057c7d77c055b1 \
-    --hash=sha256:eab24c7809ab087573f7c12d3060a89fedfa4444ddd0ea009153e1a818b65acd
+livingproof-reporter==5.12.1 \
+    --hash=sha256:5247b2504802ac1702a75efb57fa2bdc537f3c2056903396d84ae8e65c376f10 \
+    --hash=sha256:c93a148e7b4fec77da788635cb43f31ff6d301d50a01f2e2e2d152d7c66d63e7
     # via -r tools/manual/requirements.in
-livingproof-results==4.8.0 \
-    --hash=sha256:182878e78d6a7dc4d46b62f5b01a11decc05b80aa869f0fee914a07f93244d5a \
-    --hash=sha256:e249d77c72933d2e9755f86f81948fa8697a68fc80e6a82af89d8b337b2ca39f
+livingproof-results==4.9.1 \
+    --hash=sha256:750dbe53f415efed7ba5f8701f80d8dabb8078f19f731f24fb9f307fb6a66216 \
+    --hash=sha256:89b783c8e8047e0f554f48ff24db1649c774d6dc54f3926bd3d83b1dee6afb63
     # via
+    #   -r tools/manual/requirements.in
     #   livingproof-evaluator-mcp
     #   livingproof-reporter
     #   livingproof-results-github-actions
-livingproof-results-github-actions==4.6.2 \
-    --hash=sha256:817aad0a4b92e3445e35f19db0fb9a4e970202f18ddd2d28450ac3ce49645aec \
-    --hash=sha256:db97d470ce48c07b2e9c3bce9cecc4b1beed79c6bf92188149f352f1070145c0
+livingproof-results-github-actions==4.7.1 \
+    --hash=sha256:4daae02097bb5d5c772495bfbf10887bb3451d0fa6f45b311f3d1e020ec9a317 \
+    --hash=sha256:bfd278843c92f004b318c73fe372b7ac1be148b150bada957664c4d7a34eda53
     # via -r tools/manual/requirements.in
 markdown==3.11.4 \
     --hash=sha256:2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075 \

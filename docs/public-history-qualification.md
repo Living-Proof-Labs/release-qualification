@@ -22,8 +22,8 @@ membership. Pull request runs stay out by default.
 
 [`tools/workflow_history.py`](../tools/workflow_history.py) exercises the
 released Results GitHub Actions loader (`livingproof-results-github-actions`
-`4.6.2`, with `livingproof-results` `4.8.0` and `livingproof-reporter`
-`5.11.0`) with the workflow filename and Results prefix that Report Action
+`4.7.1`, with `livingproof-results` `4.9.1` and `livingproof-reporter`
+`5.12.1`) with the workflow filename and Results prefix that Report Action
 infers for the template, `verify-and-report.yml` and
 `livingproof-results-`. All fixtures use the standard artifact names. Two main
 mock runs (A and D) model publish opt-in, C models a main save without
@@ -37,7 +37,7 @@ The GitHub metadata and archives are synthetic, so the check needs no network
 or token. To inject them it imports
 `livingproof_results_github_actions.adapter.load_workflow_artifact`, an
 internal function that is not a public interface. The script is pinned to
-`4.6.2` and fails loudly before it runs if the installed version or the
+`4.7.1` and fails loudly before it runs if the installed version or the
 function's signature differs. Change the pin and review the hook together.
 
 ## Exact-ID selection

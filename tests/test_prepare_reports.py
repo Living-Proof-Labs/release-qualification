@@ -199,6 +199,22 @@ class PrepareReportsTests(unittest.TestCase):
         with mock.patch.dict("os.environ", {"QUALIFICATION_HISTORY": "required"}, clear=True):
             self.assertEqual(prepare_reports.main(["--output", str(self.out)]), 1)
 
+    def test_default_runner_reports_error_line_after_progress_lines(self) -> None:
+        fake_proc = mock.Mock(
+            returncode=1,
+            stdout="",
+            stderr=(
+                "GitHub artifact 17358765166 download attempt 1/6: HTTP 200\n"
+                "Error: Run folder failed verification: UNSUPPORTED\n"
+            ),
+        )
+        with mock.patch("subprocess.run", return_value=fake_proc):
+            with self.assertRaisesRegex(
+                prepare_reports.HistoryError,
+                "Error: Run folder failed verification: UNSUPPORTED",
+            ):
+                prepare_reports.default_runner(["livingproof-results-github-actions", "load"], {})
+
 
 if __name__ == "__main__":
     unittest.main()
