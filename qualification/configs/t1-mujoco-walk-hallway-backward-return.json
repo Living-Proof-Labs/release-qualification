@@ -2,7 +2,7 @@
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
     "name": "t1-mujoco-walk-hallway-backward-return",
-    "robot": "booster-t1@4.0.20",
+    "robot": "booster-t1@4.0.22",
     "sim": "mujoco@9.3.14",
     "configuration": "playground",
     "scenario": "walk-hallway-backward-return@0.1.0",
@@ -15,7 +15,7 @@
   "evaluators": [
     {
       "package": "livingproof-evaluator-run",
-      "version": "3.1.26"
+      "version": "3.1.27"
     },
     {
       "package": "livingproof-evaluator-scenario",

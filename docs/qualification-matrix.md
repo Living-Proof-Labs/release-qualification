@@ -88,12 +88,12 @@ integrity failures also fail `check-observation`.
 
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
-| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
+| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.3). |
 | unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
 | unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
 | booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
-| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
-| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.0). |
+| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.3). |
+| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.3). |
 
 A combination listed under Combinations or Observations is run even when a
 wildcard exclusion would otherwise match it. The check refuses an exclusion that
@@ -101,23 +101,23 @@ names a listed combination or observation exactly.
 
 ## The stack under qualification
 
-The stack is the released livingproof 17.8.0 image, which ships the Go1 and
+The stack is the released livingproof 17.8.3 image, which ships the Go1 and
 Booster T1 robots alongside G1, explicitly includes
 `livingproof-scenario-parameters` 5.4.1 (upgraded from 5.0.0) for offline
 round-trip scenario resolution without `--specs-root`, and locks
-`livingproof-verifier` 20.14.1, `livingproof-evaluator-scenario` 2.5.3,
+`livingproof-verifier` 20.14.2, `livingproof-evaluator-scenario` 2.5.3,
 `livingproof-results` 4.8.1, `livingproof-reporter` 5.11.1 and
 `livingproof-evaluator-mcp` 2.11.1. The `env` block and the `uses:` pins in the
 workflow hold it:
 
-- shared image `ghcr.io/living-proof-labs/livingproof:17.8.0`, pinned by its
+- shared image `ghcr.io/living-proof-labs/livingproof:17.8.3`, pinned by its
   multi-architecture index digest. It carries the verifier and every robot,
   simulator and evaluator the configs name, so no combination has package
   overrides. The verifier version a run used is read from its `run.json` and
   recorded;
 - the versions the configs name are the ones the image locks: livingproof-unitree-g1
-  5.0.17, livingproof-unitree-go1 4.0.27, livingproof-booster-t1 4.0.20,
-  livingproof-sim-mujoco 9.3.14, livingproof-evaluator-run 3.1.26 and
+  5.0.18, livingproof-unitree-go1 4.0.27, livingproof-booster-t1 4.0.22,
+  livingproof-sim-mujoco 9.3.14, livingproof-evaluator-run 3.1.27 and
   livingproof-evaluator-scenario 2.5.3, and for the mock run livingproof-robot
   4.0.17, livingproof-sim 5.1.19 and livingproof-evaluator 4.4.8. The verifier
   refuses a config whose version differs from the installed package;
@@ -130,7 +130,7 @@ evaluators by exact version, in the same format as the template's config. The G1
 config is the same trial as the template's `.github/livingproof/verify.json` and sets
 no `trial.name`, so its run is recorded under the name the verifier derives,
 `walk-hallway-playground-unitree-g1-mujoco`. It is no longer byte for byte the
-template's file: livingproof 17.8.0 ships newer G1, MuJoCo and evaluator versions
+template's file: livingproof 17.8.3 ships newer G1, MuJoCo and evaluator versions
 than the template's config names, and the verifier refuses a version mismatch.
 The Go1
 and T1 configs also set the trial the robot repositories' own verifier configs run:
