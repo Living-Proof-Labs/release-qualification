@@ -5,6 +5,7 @@ The Qualify workflow calls this tool; every comparison and decision lives here, 
 tests, so the workflow only passes values. Commands:
 
   plan               print the matrix, observations, stack and candidate overlay as GitHub outputs
+  resolve-config     materialize a packaged:<robot>/<scenario> config using installed package versions
   evidence           write one combination's evidence from its run.json
   check-observation  verify an observation run recorded PASS/FAIL with passing run integrity, or UNSUPPORTED with an unmet required precondition
   record             assemble the last passing set from a green baseline run's evidence
@@ -13,6 +14,8 @@ tests, so the workflow only passes values. Commands:
 from __future__ import annotations
 
 import argparse
+import copy
+import importlib.metadata
 import json
 import re
 import sys
@@ -26,6 +29,11 @@ LAST_PASSING_PATH = "qualification/last-passing.json"
 CANDIDATE_FORMAT = "release-qualification-candidate/1"
 EVIDENCE_FORMAT = "release-qualification-evidence/1"
 RECORD_FORMAT = "release-qualification-last-passing/1"
+VERIFIER_CONFIG_FORMAT = "livingproof-verifier-config/2.0.0"
+PACKAGED_CONFIG_PREFIX = "packaged:"
+PACKAGED_CONFIG_RE = re.compile(r"^packaged:([a-z][a-z0-9-]*)/([a-z][a-z0-9-]*)$")
+ROBOT_ENTRY_POINT_GROUP = "livingproof.robots"
+SIM_ENTRY_POINT_GROUP = "livingproof.sims"
 CANDIDATE_KEYS = ("format", "package", "version", "wheel", "reason")
 WHEEL_KEYS = ("filename", "sha256")
 VERIFIER_PACKAGE = "livingproof-verifier"
@@ -96,6 +104,267 @@ def load_observations(root: Path) -> list[dict]:
     if not isinstance(observations, list):
         raise QualifyError(f"{MATRIX_PATH} 'observations' must be a list; run task check for details.")
     return observations
+
+
+def parse_packaged_config(config_ref: object) -> tuple[str, str] | None:
+    """Parse a 'packaged:<robot>/<scenario>' config ref, or return None for a file path."""
+    if not isinstance(config_ref, str) or not config_ref.startswith(PACKAGED_CONFIG_PREFIX):
+        return None
+    match = PACKAGED_CONFIG_RE.fullmatch(config_ref)
+    if match is None:
+        raise QualifyError(
+            f"Packaged config ref {config_ref!r} must use the form "
+            "'packaged:<robot>/<scenario>' with lowercase letters, digits, and hyphens "
+            "(for example 'packaged:unitree-g1/walk-hallway')."
+        )
+    return match.group(1), match.group(2)
+
+
+def load_evaluators(root: Path) -> list[str]:
+    """Return the optional top-level evaluator package names declared in matrix.json."""
+    matrix = load_json(root / MATRIX_PATH, "qualification matrix")
+    if not isinstance(matrix, dict) or "evaluators" not in matrix:
+        return []
+    raw = matrix["evaluators"]
+    if not isinstance(raw, list) or not raw:
+        raise QualifyError(
+            f"{MATRIX_PATH} 'evaluators' must be a non-empty list of distribution names "
+            "(without versions)."
+        )
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in raw:
+        if not isinstance(item, str) or not NAME_RE.fullmatch(item):
+            raise QualifyError(
+                f"{MATRIX_PATH} 'evaluators' entries must be valid distribution names "
+                f"(for example 'livingproof-evaluator-run'); found {item!r}."
+            )
+        canon = canonical_name(item)
+        if canon in seen:
+            raise QualifyError(f"{MATRIX_PATH} 'evaluators' repeats package {item!r}.")
+        seen.add(canon)
+        out.append(item)
+    return out
+
+
+def _robot_profile_id(dist: object) -> str | None:
+    """Read a robot distribution's bundled robot.json id without importing its modules."""
+    files = getattr(dist, "files", None) or ()
+    candidates = sorted(
+        (f for f in files if getattr(f, "name", None) == "robot.json"),
+        key=lambda f: (len(f.parts), f.as_posix()),
+    )
+    for rel in candidates:
+        try:
+            path = Path(str(dist.locate_file(rel)))
+            if not path.is_file():
+                continue
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and isinstance(doc.get("id"), str) and doc["id"]:
+            return doc["id"]
+    return None
+
+
+def _entry_point_version(entry: object, label: str) -> str:
+    dist = getattr(entry, "dist", None)
+    version = getattr(dist, "version", None) if dist is not None else None
+    if not isinstance(version, str) or not version.strip():
+        raise QualifyError(f"{label} entry point {getattr(entry, 'name', '?')!r} has no installed distribution version.")
+    return version
+
+
+def _find_robot_entry_point(robot_id: str, entry_points_fn: Callable[..., object]) -> object:
+    entries = list(entry_points_fn(group=ROBOT_ENTRY_POINT_GROUP))
+    exact = [ep for ep in entries if ep.name == robot_id]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        raise QualifyError(f"Multiple {ROBOT_ENTRY_POINT_GROUP!r} entry points match {robot_id!r}.")
+    by_profile = [
+        ep for ep in entries if ep.dist is not None and _robot_profile_id(ep.dist) == robot_id
+    ]
+    if len(by_profile) == 1:
+        return by_profile[0]
+    if len(by_profile) > 1:
+        raise QualifyError(
+            f"Multiple {ROBOT_ENTRY_POINT_GROUP!r} distributions declare robot.json id {robot_id!r}."
+        )
+    available = sorted(ep.name for ep in entries)
+    raise QualifyError(
+        f"No installed {ROBOT_ENTRY_POINT_GROUP!r} entry point matches robot {robot_id!r}; "
+        f"installed entry points: {available}."
+    )
+
+
+def _find_sim_entry_point(sim_id: str, entry_points_fn: Callable[..., object]) -> object:
+    entries = [ep for ep in entry_points_fn(group=SIM_ENTRY_POINT_GROUP) if ep.name == sim_id]
+    if len(entries) == 1:
+        return entries[0]
+    if len(entries) > 1:
+        raise QualifyError(f"Multiple {SIM_ENTRY_POINT_GROUP!r} entry points match {sim_id!r}.")
+    available = sorted(ep.name for ep in entry_points_fn(group=SIM_ENTRY_POINT_GROUP))
+    raise QualifyError(
+        f"No installed {SIM_ENTRY_POINT_GROUP!r} entry point matches simulator {sim_id!r}; "
+        f"installed entry points: {available}."
+    )
+
+
+def _default_load_scenario(robot_ep_name: str, scenario_id: str) -> dict:
+    try:
+        from livingproof_robot import load_scenario_config
+    except ImportError as exc:
+        raise QualifyError(
+            "Resolving packaged robot scenario configs requires 'livingproof-robot' to be installed; "
+            "run 'tools/qualify.py resolve-config' inside the pinned runtime image."
+        ) from exc
+    try:
+        return load_scenario_config(robot_ep_name, scenario_id)
+    except LookupError as exc:
+        raise QualifyError(str(exc)) from exc
+
+
+def resolve_config(
+    root: Path,
+    combination: dict,
+    *,
+    entry_points_fn: Callable[..., object] | None = None,
+    load_scenario_fn: Callable[[str, str], dict] | None = None,
+    dist_version_fn: Callable[[str], str] | None = None,
+) -> dict:
+    """Return a complete verifier config for a matrix entry (file or packaged:<robot>/<scenario>)."""
+    config_ref = combination.get("config")
+    if not isinstance(config_ref, str) or not config_ref.strip():
+        raise QualifyError("Combination must specify a non-empty 'config' value.")
+    parsed = parse_packaged_config(config_ref)
+    if parsed is None:
+        config_path = root / config_ref
+        if not config_path.is_file():
+            raise QualifyError(f"Missing config file: {config_ref}.")
+        doc = load_json(config_path, f"config {config_ref}")
+        if not isinstance(doc, dict):
+            raise QualifyError(f"Config {config_ref} must be a JSON object.")
+        return doc
+
+    cfg_robot, cfg_scenario = parsed
+    combo_id = combination.get("id")
+    combo_robot = combination.get("robot")
+    combo_sim = combination.get("sim")
+    combo_scenario = combination.get("scenario")
+    if cfg_robot != combo_robot:
+        raise QualifyError(
+            f"Packaged config ref {config_ref!r} names robot {cfg_robot!r}, "
+            f"but matrix entry {combo_id!r} sets robot {combo_robot!r}."
+        )
+    if combo_scenario == "none" or cfg_scenario != combo_scenario:
+        raise QualifyError(
+            f"Packaged config ref {config_ref!r} names scenario {cfg_scenario!r}, "
+            f"but matrix entry {combo_id!r} sets scenario {combo_scenario!r}."
+        )
+    if not isinstance(combo_sim, str) or not combo_sim.strip():
+        raise QualifyError(f"Matrix entry {combo_id!r} must specify a non-empty 'sim'.")
+
+    ep_fn = entry_points_fn or importlib.metadata.entry_points
+    scen_fn = load_scenario_fn or _default_load_scenario
+    ver_fn = dist_version_fn or importlib.metadata.version
+
+    robot_ep = _find_robot_entry_point(cfg_robot, ep_fn)
+    robot_version = _entry_point_version(robot_ep, "Robot")
+    sim_ep = _find_sim_entry_point(combo_sim, ep_fn)
+    sim_version = _entry_point_version(sim_ep, "Simulator")
+
+    raw_doc = scen_fn(robot_ep.name, cfg_scenario)
+    if not isinstance(raw_doc, dict):
+        raise QualifyError(f"Packaged config {config_ref!r} must decode to a JSON object.")
+    doc = copy.deepcopy(raw_doc)
+    if doc.get("format") != VERIFIER_CONFIG_FORMAT:
+        raise QualifyError(
+            f"Packaged config {config_ref!r} must use format {VERIFIER_CONFIG_FORMAT!r}; "
+            f"found {doc.get('format')!r}."
+        )
+    trial = doc.get("trial")
+    if not isinstance(trial, dict):
+        raise QualifyError(f"Packaged config {config_ref!r} must contain a 'trial' object.")
+    if "name" in trial and trial["name"] != combo_id:
+        raise QualifyError(
+            f"Packaged config {config_ref!r} sets trial.name {trial['name']!r}, "
+            f"expected {combo_id!r}."
+        )
+    scenario_ref = trial.get("scenario")
+    if (
+        not isinstance(scenario_ref, str)
+        or scenario_ref.count("@") != 1
+        or scenario_ref.split("@")[0] != cfg_scenario
+        or not scenario_ref.split("@")[1].strip()
+    ):
+        raise QualifyError(
+            f"Packaged config {config_ref!r} trial.scenario must be '{cfg_scenario}@<version>'; "
+            f"found {scenario_ref!r}."
+        )
+
+    expected_robot = f"{cfg_robot}@{robot_version}"
+    if "robot" in trial and trial["robot"] != expected_robot:
+        raise QualifyError(
+            f"Packaged config {config_ref!r} sets trial.robot {trial['robot']!r}, "
+            f"which conflicts with installed {expected_robot!r}."
+        )
+    trial["robot"] = expected_robot
+
+    expected_sim = f"{combo_sim}@{sim_version}"
+    if "sim" in trial and trial["sim"] != expected_sim:
+        raise QualifyError(
+            f"Packaged config {config_ref!r} sets trial.sim {trial['sim']!r}, "
+            f"which conflicts with installed {expected_sim!r}."
+        )
+    trial["sim"] = expected_sim
+
+    if "evaluators" not in doc:
+        eval_pkgs = load_evaluators(root)
+        if not eval_pkgs:
+            raise QualifyError(
+                f"Packaged config {config_ref!r} omits 'evaluators' and {MATRIX_PATH} declares "
+                "no top-level 'evaluators' package list."
+            )
+        evaluators: list[dict[str, str]] = []
+        for pkg in eval_pkgs:
+            try:
+                version = ver_fn(pkg)
+            except importlib.metadata.PackageNotFoundError as exc:
+                raise QualifyError(
+                    f"Evaluator package {pkg!r} listed in {MATRIX_PATH} is not installed in the runtime image."
+                ) from exc
+            if not isinstance(version, str) or not version.strip():
+                raise QualifyError(f"Evaluator package {pkg!r} has no valid installed version.")
+            evaluators.append({"package": pkg, "version": version})
+        doc["evaluators"] = evaluators
+    else:
+        existing = doc["evaluators"]
+        if not isinstance(existing, list) or not existing:
+            raise QualifyError(f"Packaged config {config_ref!r} 'evaluators' must be a non-empty list.")
+        for ev in existing:
+            if (
+                not isinstance(ev, dict)
+                or not isinstance(ev.get("package"), str)
+                or not ev["package"].strip()
+                or not isinstance(ev.get("version"), str)
+                or not ev["version"].strip()
+            ):
+                raise QualifyError(
+                    f"Packaged config {config_ref!r} must name each evaluator by package and exact version."
+                )
+            try:
+                installed = ver_fn(ev["package"])
+            except importlib.metadata.PackageNotFoundError as exc:
+                raise QualifyError(
+                    f"Evaluator package {ev['package']!r} in {config_ref!r} is not installed."
+                ) from exc
+            if installed != ev["version"]:
+                raise QualifyError(
+                    f"Packaged config {config_ref!r} pins {ev['package']}=={ev['version']}, "
+                    f"but {installed} is installed."
+                )
+    return doc
 
 
 # Candidate overlay -----------------------------------------------------------
@@ -327,6 +596,7 @@ def check_observation(
     run: object,
     combination: dict,
     integrity_evaluator: str = DEFAULT_INTEGRITY_EVALUATOR,
+    config_file: Path | None = None,
 ) -> dict:
     """Confirm an observation run recorded PASS/FAIL with passing integrity, or UNSUPPORTED with an unmet precondition."""
     if not isinstance(run, dict):
@@ -356,13 +626,23 @@ def check_observation(
             f"run.json provenance.image.digest {image_digest!r} must be a sha256:<64 hex> digest."
         )
 
-    config_rel = combination.get("config")
-    if not isinstance(config_rel, str) or not config_rel.strip():
-        raise QualifyError("Observation combination must specify a non-empty 'config' path.")
-    config_path = root / config_rel
-    if not config_path.is_file():
-        raise QualifyError(f"Missing observation config: {config_rel}.")
-    config = load_json(config_path, f"observation config {config_rel}")
+    if config_file is not None:
+        if not config_file.is_file():
+            raise QualifyError(f"Missing observation config: {config_file}.")
+        config = load_json(config_file, f"observation config {config_file}")
+    else:
+        config_rel = combination.get("config")
+        if not isinstance(config_rel, str) or not config_rel.strip():
+            raise QualifyError("Observation combination must specify a non-empty 'config' path.")
+        if parse_packaged_config(config_rel) is not None:
+            raise QualifyError(
+                f"Observation config {config_rel!r} is a packaged robot scenario ref; "
+                "pass --config-file with the JSON written by 'tools/qualify.py resolve-config'."
+            )
+        config_path = root / config_rel
+        if not config_path.is_file():
+            raise QualifyError(f"Missing observation config: {config_rel}.")
+        config = load_json(config_path, f"observation config {config_rel}")
     trial = config.get("trial") if isinstance(config, dict) and isinstance(config.get("trial"), dict) else {}
     scenario_ref = trial.get("scenario")
     if isinstance(scenario_ref, str) and scenario_ref.count("@") == 1:
@@ -632,6 +912,13 @@ def main(argv: list[str] | None = None) -> int:
     p_plan.add_argument("--verifier-version", default="", help="livingproof-verifier version to install on top of the image (default: none, the image's version).")
     p_plan.add_argument("--packages", default="", help="Space-separated NAME=VERSION specs to install on top of the image (default: none).")
 
+    p_res = sub.add_parser(
+        "resolve-config",
+        help="Materialize a verifier config for a matrix entry (reading packaged:<robot>/<scenario> from installed packages).",
+    )
+    p_res.add_argument("--combination", required=True, help="The matrix entry as JSON.")
+    p_res.add_argument("--out", required=True, help="Output JSON path, or '-' to write to stdout.")
+
     p_ev = sub.add_parser("evidence", help="Write one combination's evidence JSON from its run.json.")
     p_ev.add_argument("--run-json", required=True)
     p_ev.add_argument("--combination", required=True, help="The matrix entry as JSON.")
@@ -650,6 +937,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_obs.add_argument("--run-json", required=True)
     p_obs.add_argument("--combination", required=True, help="The observation matrix entry as JSON.")
+    p_obs.add_argument(
+        "--config-file",
+        default="",
+        help="Path to the resolved verifier config JSON (required for packaged:<robot>/<scenario> entries).",
+    )
     p_obs.add_argument(
         "--integrity-evaluator",
         default=DEFAULT_INTEGRITY_EVALUATOR,
@@ -670,6 +962,21 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "plan":
             sys.stdout.write(_github_outputs(plan(root, args.event, args.verifier_version, args.packages)))
+        elif args.command == "resolve-config":
+            try:
+                combination = json.loads(args.combination)
+            except json.JSONDecodeError as exc:
+                raise QualifyError(f"Combination is not valid JSON: {exc}") from exc
+            if not isinstance(combination, dict):
+                raise QualifyError("Combination must be a JSON object.")
+            resolved = resolve_config(root, combination)
+            rendered = json.dumps(resolved, indent=2) + "\n"
+            if args.out == "-":
+                sys.stdout.write(rendered)
+            else:
+                out = Path(args.out)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_text(rendered, encoding="utf-8")
         elif args.command == "evidence":
             if not args.run_json.strip():
                 raise QualifyError("Missing run.json path; the verifier did not record a run.")
@@ -698,7 +1005,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise QualifyError(f"Observation combination is not valid JSON: {exc}") from exc
             if not isinstance(combination, dict):
                 raise QualifyError("Observation combination must be a JSON object.")
-            summary = check_observation(root, run, combination, args.integrity_evaluator)
+            cfg_file = Path(args.config_file) if args.config_file.strip() else None
+            summary = check_observation(
+                root, run, combination, args.integrity_evaluator, config_file=cfg_file
+            )
             sys.stdout.write(json.dumps(summary, indent=2) + "\n")
         else:
             files = sorted(Path(args.evidence_dir).glob("*.json"))

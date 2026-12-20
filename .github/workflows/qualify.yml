@@ -22,11 +22,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.8.3 image, which ships the
-  # Go1 and T1 robots alongside livingproof-scenario-parameters 5.4.1 and
+  # The stack under qualification: the released livingproof 17.8.4 image, which ships
+  # livingproof-robot 4.1.1 alongside livingproof-unitree-g1 5.2.1,
+  # livingproof-unitree-go1 4.2.0, and livingproof-booster-t1 4.2.0 (with packaged
+  # scenario configs), plus livingproof-scenario-parameters 5.4.2 and
   # livingproof-evaluator-scenario 2.5.3 for round-trip scenarios.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.3@sha256:5edf14333fdd43fdb5ea28a9305cbeb1b0a071752c34610720c1dae6d2047115
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.4@sha256:0365aa5b4cb6d806b686fd0b79b3c4a1028e03948ee1efd11d5636c34d242b3e
 
 jobs:
   plan:
@@ -69,12 +71,47 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
+      - name: Resolve verifier config
+        id: config
+        env:
+          COMBINATION_ID: ${{ matrix.id }}
+          CONFIG: ${{ matrix.config }}
+          COMBINATION_JSON: ${{ toJSON(matrix) }}
+          PLAN_PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIG" == packaged:* ]]; then
+            out_file="${RUNNER_TEMP}/resolved-config/${COMBINATION_ID}.json"
+            mkdir -p "$(dirname "$out_file")"
+            if [[ -n "${PLAN_PACKAGES// }" ]]; then
+              IFS=$' \t\n' read -r -d '' -a pkg_specs <<<"$PLAN_PACKAGES" || true
+              docker run --rm --entrypoint bash \
+                -e HOME=/tmp \
+                -e "LIVINGPROOF_QUALIFY_COMBINATION=$COMBINATION_JSON" \
+                -v "$PWD:/work:ro" \
+                "$RUNTIME" \
+                -c 'set -euo pipefail; livingproof install --json "$@" >/dev/null; exec python /work/tools/qualify.py --root /work resolve-config --combination "$LIVINGPROOF_QUALIFY_COMBINATION" --out -' \
+                _ "${pkg_specs[@]}" > "$out_file"
+            else
+              docker run --rm --entrypoint python \
+                --user "$(id -u):$(id -g)" \
+                -v "$PWD:/work:ro" \
+                "$RUNTIME" \
+                /work/tools/qualify.py --root /work resolve-config \
+                --combination "$COMBINATION_JSON" \
+                --out - > "$out_file"
+            fi
+            echo "path=$out_file" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=$CONFIG" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Verify
         id: verify
         uses: Living-Proof-Labs/verify-action@3e85ad7847d40e9c97f311897eb6c2bf699f8643 # v1.8.0
         with:
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
-          config: ${{ matrix.config }}
+          config: ${{ steps.config.outputs.path }}
           output: ${{ runner.temp }}/livingproof-results
           image: ${{ env.RUNTIME }}
           verifier-version: ${{ needs.plan.outputs.verifier-version }}
@@ -163,7 +200,11 @@ jobs:
             echo "- Verdict: \`${VERDICT:-no run recorded}\`"
             echo "- Run ID: \`${RUN_ID:-none}\`"
             echo "- Repository commit: \`$COMMIT\`"
-            echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
+            if [[ "$CONFIG" == packaged:* ]]; then
+              echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\`)"
+            else
+              echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
+            fi
             echo "- Action pins and stack: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/.github/workflows/qualify.yml"
             echo "- Runtime image: \`$RUNTIME\`"
             echo "- Verifier version override: \`${PLAN_VERIFIER_VERSION:-none}\`"
@@ -196,12 +237,47 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
+      - name: Resolve verifier config
+        id: config
+        env:
+          COMBINATION_ID: ${{ matrix.id }}
+          CONFIG: ${{ matrix.config }}
+          COMBINATION_JSON: ${{ toJSON(matrix) }}
+          PLAN_PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIG" == packaged:* ]]; then
+            out_file="${RUNNER_TEMP}/resolved-config/${COMBINATION_ID}.json"
+            mkdir -p "$(dirname "$out_file")"
+            if [[ -n "${PLAN_PACKAGES// }" ]]; then
+              IFS=$' \t\n' read -r -d '' -a pkg_specs <<<"$PLAN_PACKAGES" || true
+              docker run --rm --entrypoint bash \
+                -e HOME=/tmp \
+                -e "LIVINGPROOF_QUALIFY_COMBINATION=$COMBINATION_JSON" \
+                -v "$PWD:/work:ro" \
+                "$RUNTIME" \
+                -c 'set -euo pipefail; livingproof install --json "$@" >/dev/null; exec python /work/tools/qualify.py --root /work resolve-config --combination "$LIVINGPROOF_QUALIFY_COMBINATION" --out -' \
+                _ "${pkg_specs[@]}" > "$out_file"
+            else
+              docker run --rm --entrypoint python \
+                --user "$(id -u):$(id -g)" \
+                -v "$PWD:/work:ro" \
+                "$RUNTIME" \
+                /work/tools/qualify.py --root /work resolve-config \
+                --combination "$COMBINATION_JSON" \
+                --out - > "$out_file"
+            fi
+            echo "path=$out_file" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=$CONFIG" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Verify
         id: verify
         uses: Living-Proof-Labs/verify-action@3e85ad7847d40e9c97f311897eb6c2bf699f8643 # v1.8.0
         with:
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
-          config: ${{ matrix.config }}
+          config: ${{ steps.config.outputs.path }}
           output: ${{ runner.temp }}/livingproof-results
           image: ${{ env.RUNTIME }}
           verifier-version: ${{ needs.plan.outputs.verifier-version }}
@@ -213,7 +289,8 @@ jobs:
         env:
           RUN_JSON: ${{ steps.verify.outputs.run_json }}
           COMBINATION_JSON: ${{ toJSON(matrix) }}
-        run: python3 tools/qualify.py check-observation --run-json "$RUN_JSON" --combination "$COMBINATION_JSON" --integrity-evaluator livingproof-run-integrity
+          CONFIG_FILE: ${{ steps.config.outputs.path }}
+        run: python3 tools/qualify.py check-observation --run-json "$RUN_JSON" --combination "$COMBINATION_JSON" --config-file "$CONFIG_FILE" --integrity-evaluator livingproof-run-integrity
 
       - name: Save results
         id: results
@@ -300,7 +377,11 @@ jobs:
             echo "- Verdict: \`${VERDICT:-no run recorded}\`"
             echo "- Run ID: \`${RUN_ID:-none}\`"
             echo "- Repository commit: \`$COMMIT\`"
-            echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
+            if [[ "$CONFIG" == packaged:* ]]; then
+              echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\`)"
+            else
+              echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
+            fi
             echo "- Action pins and stack: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/.github/workflows/qualify.yml"
             echo "- Runtime image: \`$RUNTIME\`"
             echo "- Verifier version override: \`${PLAN_VERIFIER_VERSION:-none}\`"

@@ -41,6 +41,31 @@ class QualificationMatrixTests(unittest.TestCase):
         path = self.root / f"qualification/configs/{combo_id}.json"
         return path, json.loads(path.read_text(encoding="utf-8"))
 
+    def _write_file_combo_config(self, combo_index: int = 1, doc: dict | None = None) -> tuple[Path, dict]:
+        matrix = self._matrix()
+        combo = matrix["combinations"][combo_index]
+        rel = f"qualification/configs/{combo['id']}.json"
+        path = self.root / rel
+        if doc is None:
+            doc = {
+                "format": "livingproof-verifier-config/2.0.0",
+                "trial": {
+                    "robot": f"{combo['robot']}@5.2.1",
+                    "sim": f"{combo['sim']}@9.3.14",
+                    "configuration": "playground",
+                    "scenario": f"{combo['scenario']}@0.2.0",
+                    "world": {"id": "hallway-open", "version": "0.2.0"},
+                },
+                "evaluators": [
+                    {"package": "livingproof-evaluator-run", "version": "3.1.28"},
+                    {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
+                ],
+            }
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        combo["config"] = rel
+        self._write_matrix(matrix)
+        return path, doc
+
     def _assert_error(self, fragment: str) -> None:
         errors = repo_check.check_matrix(self.root)
         self.assertTrue(any(fragment in err for err in errors), errors)
@@ -64,41 +89,37 @@ class QualificationMatrixTests(unittest.TestCase):
                 "format": "livingproof-verifier-config/2.0.0",
                 "trial": {
                     "name": "mock-mock",
-                    "robot": "mock@4.0.17",
-                    "sim": "mock@5.1.19",
+                    "robot": "mock@4.1.1",
+                    "sim": "mock@5.1.20",
                 },
                 "evaluators": [
                     {
                         "package": "livingproof-evaluator",
-                        "version": "4.4.8",
+                        "version": "4.4.9",
                         "id": "mock-evaluator-pass",
                     }
                 ],
             },
         )
 
-    def test_go1_and_t1_run_from_the_image_with_the_robot_repositories_trial(self) -> None:
+    def test_only_mock_config_is_checked_in_and_robot_slices_use_packaged_refs(self) -> None:
+        config_files = sorted(p.name for p in (ROOT / "qualification/configs").iterdir())
+        self.assertEqual(config_files, ["mock-mock.json"])
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
+        self.assertEqual(
+            matrix["evaluators"],
+            ["livingproof-evaluator-run", "livingproof-evaluator-scenario"],
+        )
         self.assertFalse(
             [e for e in matrix["exclusions"] if e["robot"] in ("unitree-go1", "booster-t1") and e["sim"] == "*"],
             "Go1 and T1 are in the released image; no exclusion may drop them wholesale.",
         )
         for combo in matrix["combinations"]:
             self.assertNotIn("packages", combo)
-        g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
-        for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.27"),
-                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.22")):
-            config = json.loads((ROOT / f"qualification/configs/{combo_id}.json").read_text(encoding="utf-8"))
-            trial = config["trial"]
-            self.assertEqual(trial["robot"], robot)
-            self.assertEqual(trial["configuration"], "playground")
-            self.assertEqual(trial["scenario"], "walk-hallway@0.2.0")
-            self.assertEqual(trial["world"], {"id": "hallway-open", "version": "0.2.0"})
-            self.assertEqual(trial["duration_s"], 27)
-            self.assertEqual(trial["command"], {"velocity_command": [0.5, 0, 0]})
-            # Same image, so the same simulator and evaluator versions as the G1 slice.
-            self.assertEqual(trial["sim"], g1["trial"]["sim"])
-            self.assertEqual(config["evaluators"], g1["evaluators"])
+            if combo["robot"] == "mock":
+                self.assertEqual(combo["config"], "qualification/configs/mock-mock.json")
+            else:
+                self.assertEqual(combo["config"], f"packaged:{combo['robot']}/{combo['scenario']}")
 
     def test_checked_in_observations_have_corner_and_round_trip_runs(self) -> None:
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
@@ -126,36 +147,97 @@ class QualificationMatrixTests(unittest.TestCase):
                 "t1-mujoco-walk-corner-backward-return",
             ],
         )
-        g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
-        expected_robots = {
-            "unitree-g1": "unitree-g1@5.0.18",
-            "unitree-go1": "unitree-go1@4.0.27",
-            "booster-t1": "booster-t1@4.0.22",
-        }
-        expected_scenarios = {
-            "walk-corner-left": ("walk-corner-left@0.3.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
-            "walk-corner-right": ("walk-corner-right@0.2.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
-            "walk-hallway-turn-return": ("walk-hallway-turn-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
-            "walk-hallway-backward-return": ("walk-hallway-backward-return@0.1.0", {"id": "hallway-open", "version": "0.2.0"}, 54, None),
-            "walk-corner-turn-return": ("walk-corner-turn-return@0.1.0", {"id": "hallway-corner", "version": "0.3.0"}, 54, None),
-            "walk-corner-backward-return": ("walk-corner-backward-return@0.1.0", {"id": "hallway-corner", "version": "0.3.0"}, 54, None),
-        }
         for obs in observations:
-            config = json.loads((ROOT / obs["config"]).read_text(encoding="utf-8"))
-            trial = config["trial"]
-            scen_ref, world_ref, duration_s, command = expected_scenarios[obs["scenario"]]
-            self.assertEqual(trial["name"], obs["id"])
-            self.assertEqual(trial["robot"], expected_robots[obs["robot"]])
-            self.assertEqual(trial["sim"], g1["trial"]["sim"])
-            self.assertEqual(trial["configuration"], "playground")
-            self.assertEqual(trial["scenario"], scen_ref)
-            self.assertEqual(trial["world"], world_ref)
-            self.assertEqual(trial["duration_s"], duration_s)
-            if command is None:
-                self.assertNotIn("command", trial)
-            else:
-                self.assertEqual(trial["command"], command)
-            self.assertEqual(config["evaluators"], g1["evaluators"])
+            self.assertEqual(obs["config"], f"packaged:{obs['robot']}/{obs['scenario']}")
+
+    def test_rejects_invalid_packaged_refs_and_missing_evaluators(self) -> None:
+        for label, mutate, expected in (
+            (
+                "malformed ref",
+                lambda m: m["combinations"][1].__setitem__("config", "packaged:unitree-g1/"),
+                "must use the form 'packaged:<robot>/<scenario>'",
+            ),
+            (
+                "robot mismatch",
+                lambda m: m["combinations"][1].__setitem__("config", "packaged:unitree-go1/walk-hallway"),
+                "names robot 'unitree-go1', expected 'unitree-g1'",
+            ),
+            (
+                "scenario mismatch",
+                lambda m: m["combinations"][1].__setitem__("config", "packaged:unitree-g1/walk-corner-left"),
+                "names scenario 'walk-corner-left', expected non-'none' scenario 'walk-hallway'",
+            ),
+            (
+                "scenario none",
+                lambda m: m["combinations"][0].__setitem__("config", "packaged:mock/none"),
+                "expected non-'none' scenario 'none'",
+            ),
+            (
+                "missing evaluators",
+                lambda m: m.pop("evaluators"),
+                "must declare a non-empty top-level 'evaluators' list",
+            ),
+            (
+                "empty evaluators",
+                lambda m: m.__setitem__("evaluators", []),
+                "must be a non-empty list of distribution names",
+            ),
+            (
+                "duplicate evaluator",
+                lambda m: m.__setitem__("evaluators", ["livingproof-evaluator-run", "livingproof_evaluator_run"]),
+                "repeats package",
+            ),
+            (
+                "versioned evaluator",
+                lambda m: m.__setitem__("evaluators", ["livingproof-evaluator-run==3.1.28"]),
+                "must be valid distribution names",
+            ),
+        ):
+            with self.subTest(label=label):
+                matrix = self._matrix()
+                mutate(matrix)
+                self._write_matrix(matrix)
+                self._assert_error(expected)
+
+    def test_rejects_qualify_workflow_missing_packaged_resolution_wiring(self) -> None:
+        workflow = self.root / ".github/workflows/qualify.yml"
+        original = workflow.read_text(encoding="utf-8")
+        marker = "\n  observe:\n"
+        head, observe = original.split(marker, 1)
+        observe_body, tail = observe.split("\n  record:\n", 1)
+        for label, mutated, expected in (
+            (
+                "qualify resolve-config",
+                head.replace("resolve-config", "true") + marker + observe_body + "\n  record:\n" + tail,
+                "qualify job must call 'tools/qualify.py resolve-config'",
+            ),
+            (
+                "qualify config output",
+                head.replace("config: ${{ steps.config.outputs.path }}", "config: ${{ matrix.config }}")
+                + marker + observe_body + "\n  record:\n" + tail,
+                "qualify job must pass 'config: ${{ steps.config.outputs.path }}'",
+            ),
+            (
+                "observe resolve-config",
+                head + marker + observe_body.replace("resolve-config", "true") + "\n  record:\n" + tail,
+                "observe job must call 'tools/qualify.py resolve-config'",
+            ),
+            (
+                "observe config output",
+                head + marker + observe_body.replace("config: ${{ steps.config.outputs.path }}", "config: ${{ matrix.config }}")
+                + "\n  record:\n" + tail,
+                "observe job must pass 'config: ${{ steps.config.outputs.path }}'",
+            ),
+            (
+                "observe --config-file",
+                head + marker + observe_body.replace("--config-file", "--unused") + "\n  record:\n" + tail,
+                "observe job must pass '--config-file' to check-observation",
+            ),
+        ):
+            with self.subTest(label=label):
+                workflow.write_text(mutated, encoding="utf-8")
+                self._assert_error(expected)
+        workflow.write_text(original, encoding="utf-8")
 
     def test_rejects_duplicate_id_across_combinations_and_observations(self) -> None:
         matrix = self._matrix()
@@ -215,17 +297,17 @@ class QualificationMatrixTests(unittest.TestCase):
         self._assert_error("unknown field(s) ['packages']")
 
     def test_rejects_missing_config_file(self) -> None:
-        (self.root / "qualification/configs/g1-mujoco-walk-hallway.json").unlink()
+        (self.root / "qualification/configs/mock-mock.json").unlink()
         self._assert_error("must be an existing file under qualification/configs/")
 
     def test_rejects_config_robot_that_does_not_match_matrix(self) -> None:
-        path, config = self._config("g1-mujoco-walk-hallway")
+        path, config = self._write_file_combo_config()
         config["trial"]["robot"] = "unitree-go1@1.0.0"
         path.write_text(json.dumps(config), encoding="utf-8")
         self._assert_error("trial.robot must be 'unitree-g1@<version>'")
 
     def test_rejects_config_reference_without_version(self) -> None:
-        path, config = self._config("g1-mujoco-walk-hallway")
+        path, config = self._write_file_combo_config()
         config["trial"]["sim"] = "mujoco"
         path.write_text(json.dumps(config), encoding="utf-8")
         self._assert_error("trial.sim must be 'mujoco@<version>'")
@@ -248,30 +330,9 @@ class QualificationMatrixTests(unittest.TestCase):
         path.write_text(json.dumps(config), encoding="utf-8")
         self.assertEqual(repo_check.check_matrix(self.root), [])
 
-    def test_g1_config_is_the_customer_template_config_without_a_trial_name(self) -> None:
-        # The G1 slice runs the same trial as verification-report-template's verify.json
-        # (verification-report-template#46), which leaves the trial name to the verifier.
-        # livingproof 17.8.3 ships newer G1, MuJoCo and evaluator versions than the
-        # template's config names, so only those exact versions differ from it.
-        config = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
-        self.assertNotIn("name", config["trial"])
-        self.assertEqual(
-            config,
-            {
-                "format": "livingproof-verifier-config/2.0.0",
-                "trial": {
-                    "robot": "unitree-g1@5.0.18",
-                    "sim": "mujoco@9.3.14",
-                    "configuration": "playground",
-                    "scenario": "walk-hallway@0.2.0",
-                    "world": {"id": "hallway-open", "version": "0.2.0"},
-                },
-                "evaluators": [
-                    {"package": "livingproof-evaluator-run", "version": "3.1.27"},
-                    {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
-                ],
-            },
-        )
+    def test_accepts_file_based_real_combo_config(self) -> None:
+        self._write_file_combo_config()
+        self.assertEqual(repo_check.check_matrix(self.root), [])
 
     def test_rejects_evaluator_without_exact_version(self) -> None:
         path, config = self._config("mock-mock")

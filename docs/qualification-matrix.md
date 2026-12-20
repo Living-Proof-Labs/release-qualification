@@ -9,7 +9,7 @@ is either named as an exclusion with a reason or not yet considered; the matrix
 never implies the full product of every robot, simulator and scenario.
 
 - Matrix: [qualification/matrix.json](../qualification/matrix.json)
-- Verifier configs, one per combination: [qualification/configs/](../qualification/configs/mock-mock.json)
+- Verifier configs: [qualification/configs/mock-mock.json](../qualification/configs/mock-mock.json) for mock; robot scenario slices use `packaged:<robot>/<scenario>` resolved from the installed robot packages inside the pinned runtime image
 - Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
 - Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
 
@@ -88,12 +88,12 @@ integrity failures also fail `check-observation`.
 
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
-| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.3). |
+| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4). |
 | unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
 | unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
 | booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
-| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.3). |
-| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.3). |
+| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4). |
+| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4). |
 
 A combination listed under Combinations or Observations is run even when a
 wildcard exclusion would otherwise match it. The check refuses an exclusion that
@@ -101,47 +101,51 @@ names a listed combination or observation exactly.
 
 ## The stack under qualification
 
-The stack is the released livingproof 17.8.3 image, which ships the Go1 and
-Booster T1 robots alongside G1, explicitly includes
-`livingproof-scenario-parameters` 5.4.1 (upgraded from 5.0.0) for offline
-round-trip scenario resolution without `--specs-root`, and locks
-`livingproof-verifier` 20.14.2, `livingproof-evaluator-scenario` 2.5.3,
-`livingproof-results` 4.8.1, `livingproof-reporter` 5.11.1 and
-`livingproof-evaluator-mcp` 2.11.1. The `env` block and the `uses:` pins in the
-workflow hold it:
+The stack is the released livingproof 17.8.4 image, which ships
+`livingproof-robot` 4.1.1 alongside `livingproof-unitree-g1` 5.2.1,
+`livingproof-unitree-go1` 4.2.0, and `livingproof-booster-t1` 4.2.0 (all
+exposing packaged scenario configs under `livingproof.robot_scenarios`),
+includes `livingproof-scenario-parameters` 5.4.2 for offline round-trip
+scenario resolution without `--specs-root`, and locks `livingproof-verifier`
+20.15.0, `livingproof-evaluator-scenario` 2.5.3, `livingproof-results` 4.9.1,
+`livingproof-reporter` 5.12.1 and `livingproof-evaluator-mcp` 2.11.2. The `env`
+block and the `uses:` pins in the workflow hold it:
 
-- shared image `ghcr.io/living-proof-labs/livingproof:17.8.3`, pinned by its
+- shared image `ghcr.io/living-proof-labs/livingproof:17.8.4`, pinned by its
   multi-architecture index digest. It carries the verifier and every robot,
-  simulator and evaluator the configs name, so no combination has package
-  overrides. The verifier version a run used is read from its `run.json` and
-  recorded;
-- the versions the configs name are the ones the image locks: livingproof-unitree-g1
-  5.0.18, livingproof-unitree-go1 4.0.27, livingproof-booster-t1 4.0.22,
-  livingproof-sim-mujoco 9.3.14, livingproof-evaluator-run 3.1.27 and
-  livingproof-evaluator-scenario 2.5.3, and for the mock run livingproof-robot
-  4.0.17, livingproof-sim 5.1.19 and livingproof-evaluator 4.4.8. The verifier
-  refuses a config whose version differs from the installed package;
+  simulator and evaluator the matrix uses, so no baseline combination has
+  package overrides. The verifier version a run used is read from its `run.json`
+  and recorded;
+- the mock combination keeps `qualification/configs/mock-mock.json`, pinned to
+  the versions the image locks: `livingproof-robot` 4.1.1, `livingproof-sim`
+  5.1.20 and `livingproof-evaluator` 4.4.9. The verifier refuses a config whose
+  version differs from the installed package;
+- the 21 robot scenario entries (G1, Go1, and Booster T1 across the 7 hallway
+  and corner scenarios) use `packaged:<robot>/<scenario>` instead of checked-in
+  copies under `qualification/configs/`. Before `Verify`, `tools/qualify.py
+  resolve-config` runs inside the runtime image (after installing any candidate
+  `--packages` overlay), loads the scenario JSON via
+  `livingproof_robot.load_scenario_config`, and fills exact installed versions
+  for `trial.robot`, `trial.sim`, and the top-level `evaluators` packages
+  (`livingproof-evaluator-run` and `livingproof-evaluator-scenario`; 3.1.28 and
+  2.5.3 in `livingproof` 17.8.4). Native packaged-config resolution inside
+  `livingproof-verifier` is tracked in
+  [livingproof-verifier#154](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/154);
 - verify-action v1.8.0, livingproof-results-github-actions v4.6.4,
   report-action v1.10.1 and attach-review-offer v2.11.0, each pinned by full
   commit and release tag.
 
-Each combination's config names its robot, simulator, scenario, world and
-evaluators by exact version, in the same format as the template's config. The G1
-config is the same trial as the template's `.github/livingproof/verify.json` and sets
-no `trial.name`, so its run is recorded under the name the verifier derives,
-`walk-hallway-playground-unitree-g1-mujoco`. It is no longer byte for byte the
-template's file: livingproof 17.8.3 ships newer G1, MuJoCo and evaluator versions
-than the template's config names, and the verifier refuses a version mismatch.
-The Go1
-and T1 configs also set the trial the robot repositories' own verifier configs run:
-the `playground` configuration, `duration_s` 27 and a forward
-`velocity_command` of 0.5 m/s. The `walk-hallway-turn-return`, `walk-hallway-backward-return`,
-`walk-corner-turn-return`, and `walk-corner-backward-return` observation
-configs set `duration_s` 54 and omit `command` per their scenario
-specifications, and none of the three robot adapters yet drive backward return
-or declare `walk-hallway-turn-return`, `walk-hallway-backward-return`,
-`walk-corner-turn-return`, or `walk-corner-backward-return` support in their
-robot manifest.
+Each packaged G1, Go1, and T1 scenario config defines the robot repository's
+trial parameters (`configuration`, `scenario`, `world`, and where specified
+`name`, `duration_s`, and `command`). The G1 `walk-hallway` config omits
+`trial.name`, so its run is recorded under the name the verifier derives,
+`walk-hallway-playground-unitree-g1-mujoco`. The `walk-hallway-turn-return`,
+`walk-hallway-backward-return`, `walk-corner-turn-return`, and
+`walk-corner-backward-return` observation configs set `duration_s` 54 and omit
+`command` per their scenario specifications, and none of the three robot
+adapters yet drive backward return or declare `walk-hallway-turn-return`,
+`walk-hallway-backward-return`, `walk-corner-turn-return`, or
+`walk-corner-backward-return` support in their robot manifest.
 
 ## When it runs
 
@@ -182,18 +186,22 @@ never reported as a pass.
 ## Change the matrix
 
 1. Add or remove a baseline combination under `combinations`, or an observation
-   under `observations`, in `qualification/matrix.json` and its config in
-   `qualification/configs/`. A config's `trial.name`, if it sets one, is the
-   entry id; it may leave the name out, as the customer template does, so the
-   verifier derives it. Its robot, simulator and scenario references match the
-   matrix entry.
+   under `observations`, in `qualification/matrix.json`. Use
+   `packaged:<robot>/<scenario>` when the robot package ships that scenario
+   config under `livingproof.robot_scenarios` (listing shared evaluator package
+   names without versions in top-level `evaluators`), or add a config file under
+   `qualification/configs/` for entries without a packaged config (such as
+   `mock-mock`). A config's `trial.name`, if it sets one, is the entry id; it
+   may leave the name out so the verifier derives it. Its robot, simulator and
+   scenario references match the matrix entry.
 2. Update the exclusions so nothing is silently left out.
 3. Run `task verify`. The check in `tools/check.py` refuses a matrix that has
    no mock combination, no real combination, no stated exclusions, an unknown
    field, a duplicate id across `combinations` and `observations`, an exact
-   exclusion matching a combination or observation, a config that does not match
-   its entry, or missing `observe`/`check-observation` wiring when observations
-   are listed.
+   exclusion matching a combination or observation, a file or `packaged:` config
+   ref that does not match its entry, missing top-level `evaluators` when
+   `packaged:` refs are used, or missing `resolve-config` /
+   `observe` / `check-observation` wiring in `.github/workflows/qualify.yml`.
 4. Open a pull request. The Qualify workflow runs the changed matrix on it.
 
 ## Overlay one candidate library
