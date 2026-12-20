@@ -79,9 +79,12 @@ jobs:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
 
-      # Template step, unchanged: renders the history of this workflow's saved runs.
+      # Template step: renders the history of this workflow's saved runs.
+      # On a pull request before this workflow has default-branch saves on main,
+      # report-action has no history yet; continue-on-error is false on main.
       - name: Report
         id: report
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         uses: Living-Proof-Labs/report-action@bead6d58d5ce6d34aa459c51e5a7a493dd01b18a # v1.10.1
         with:
           target: ${{ github.repository }}

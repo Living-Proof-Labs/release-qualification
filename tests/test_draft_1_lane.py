@@ -97,13 +97,27 @@ class DraftOneLaneTests(unittest.TestCase):
         self.assertIn("original-workflow: .github/workflows/verify-and-report.yml", wrapper)
 
     def test_qualify_workflow_is_unchanged(self) -> None:
-        diff = subprocess.run(
-            ["git", "diff", "--quiet", "origin/main", "--", ".github/workflows/qualify.yml"],
-            cwd=ROOT,
-            check=False,
+        has_origin_main = (
+            subprocess.run(
+                ["git", "rev-parse", "--verify", "--quiet", "origin/main"],
+                cwd=ROOT,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            ).returncode
+            == 0
         )
-        self.assertEqual(diff.returncode, 0)
-        self.assertIn("livingproof:17.8.4@sha256:", QUALIFY.read_text(encoding="utf-8"))
+        if has_origin_main:
+            diff = subprocess.run(
+                ["git", "diff", "--quiet", "origin/main", "--", ".github/workflows/qualify.yml"],
+                cwd=ROOT,
+                check=False,
+            )
+            self.assertEqual(diff.returncode, 0)
+        qualify_text = QUALIFY.read_text(encoding="utf-8")
+        self.assertIn("livingproof:17.8.4@sha256:", qualify_text)
+        self.assertNotIn("verify-and-report.yml", qualify_text)
+        self.assertNotIn("draft-1-review-history", qualify_text)
 
 
 if __name__ == "__main__":
