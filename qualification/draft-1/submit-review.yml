@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Draft 1 submit-review.yml wrapper proposed for verification-report-template
+# (#42). Same workflow_dispatch inputs as the existing qualification wrapper;
+# calls the released v2.12.0 intake with no public-report-root, the template's
+# producer workflow, a generic site prefix, and the shared report layout.
+# In release-qualification the live .github/workflows/submit-review.yml runs
+# exactly this intake call for runs saved by verify-and-report.yml.
+name: Receive a human evaluation
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate without saving a review.
+        required: false
+        type: boolean
+        default: false
+      run_id:
+        description: Living Proof Results run ID
+        required: true
+        type: string
+      run_sha256:
+        description: SHA-256 of the saved run.json bytes shown to the reviewer
+        required: true
+        type: string
+      request_id:
+        description: Review request ID
+        required: true
+        type: string
+      verdict:
+        description: The user-approved verdict.
+        required: true
+        type: choice
+        options: [PASS, FAIL, ADVISORY]
+      rationale:
+        description: The user-approved rationale, saved verbatim.
+        required: true
+        type: string
+      assisting_client:
+        description: "Optional assisting client: dot, chatgpt, claude, grok, or antigravity."
+        required: false
+        type: string
+      review_bundle:
+        description: "Optional base64 ZIP: one Markdown review and small images."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@e06a4ae8da7690c84d19a524cb3d49e51f7b0916 # v2.12.0
+        with:
+          original-workflow: .github/workflows/verify-and-report.yml
+          site-prefix: livingproof-report-site-
+          report-layout: shared
