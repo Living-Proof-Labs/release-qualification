@@ -1175,6 +1175,61 @@ class PackagedConfigTests(RepositoryCopy):
         )
         self.assertEqual(resolved, pkg_doc)
 
+    def test_resolve_config_relabels_matching_mujoco_trial_name_for_gazebo(self) -> None:
+        ep_fn = self._fake_entry_points(
+            [self._ep("go1", self._fake_dist("4.3.0", "unitree-go1"))],
+            [self._ep("gazebo", self._fake_dist("2.6.3"))],
+        )
+        combo = {
+            "id": "go1-gazebo-walk-hallway",
+            "robot": "unitree-go1",
+            "sim": "gazebo",
+            "scenario": "walk-hallway",
+            "config": "packaged:unitree-go1/walk-hallway",
+            "purpose": "test",
+        }
+        pkg_doc = {
+            "format": "livingproof-verifier-config/2.0.0",
+            "trial": {
+                "name": "go1-mujoco-walk-hallway",
+                "scenario": "walk-hallway@0.2.0",
+            },
+        }
+        versions = {
+            "livingproof-evaluator-run": "3.1.29",
+            "livingproof-evaluator-scenario": "2.5.4",
+        }
+        resolved = qualify.resolve_config(
+            self.root,
+            combo,
+            entry_points_fn=ep_fn,
+            load_scenario_fn=lambda _r, _s: pkg_doc,
+            dist_version_fn=versions.__getitem__,
+        )
+        self.assertEqual(resolved["trial"]["name"], "go1-gazebo-walk-hallway")
+        self.assertEqual(resolved["trial"]["sim"], "gazebo@2.6.3")
+        self.assertEqual(resolved["trial"]["robot"], "unitree-go1@4.3.0")
+
+        for bad_name in ("g1-mujoco-walk-hallway", "go1-mujoco-walk-corner-left", "wrong"):
+            with self.subTest(bad_name=bad_name), self.assertRaisesRegex(qualify.QualifyError, "sets trial.name"):
+                bad_doc = {
+                    "format": "livingproof-verifier-config/2.0.0",
+                    "trial": {"name": bad_name, "scenario": "walk-hallway@0.2.0"},
+                }
+                qualify.resolve_config(
+                    self.root,
+                    combo,
+                    entry_points_fn=ep_fn,
+                    load_scenario_fn=lambda _r, _s, d=bad_doc: d,
+                    dist_version_fn=versions.__getitem__,
+                )
+
+    def test_split_observations_partitions_cleanly(self) -> None:
+        self.assertEqual(qualify.split_observations([]), ([], []))
+        mj = {"id": "a", "sim": "mujoco"}
+        gz = {"id": "b", "sim": "gazebo"}
+        self.assertEqual(qualify.split_observations([mj, gz]), ([mj], [gz]))
+
     def test_resolve_config_rejects_mismatches_and_missing_dependencies(self) -> None:
         ep_fn = self._fake_entry_points(
             [self._ep("g1", self._fake_dist("5.2.1", "unitree-g1"))],

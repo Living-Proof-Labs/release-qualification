@@ -21,7 +21,9 @@ SHA_USE_RE = re.compile(
     r"^\s*(?:-\s*)?uses:\s*([^\s@#]+)@([0-9a-f]{40})\s+#\s*(v\d+\.\d+\.\d+)\s*$"
 )
 ANY_USE_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)")
-IMAGE_KEY_RE = re.compile(r"^\s*(?:-\s*)?(?:image|image-ref|RUNTIME):\s*['\"]?([^\s'\"]+)['\"]?\s*$")
+IMAGE_KEY_RE = re.compile(
+    r"^\s*(?:-\s*)?(?:image|image-ref|RUNTIME|GAZEBO_RUNTIME):\s*['\"]?([^\s'\"]+)['\"]?\s*$"
+)
 GHCR_REF_RE = re.compile(r"ghcr\.io/[^\s'\"]+")
 DIGEST_SUFFIX_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
 AGENTS_GUIDELINES_RE = re.compile(
@@ -733,6 +735,11 @@ def check_matrix(root: Path) -> list[str]:
                         "observe-gazebo", gazebo_job, has_packaged_obs=has_packaged_gazebo_obs
                     )
                 )
+                gazebo_clean = "\n".join(
+                    cleaned
+                    for ln in gazebo_job.splitlines()
+                    if not (cleaned := _strip_yaml_comment(ln)).lstrip().startswith("#")
+                )
                 for needle, message in (
                     ("needs.plan.outputs.gazebo-observations", "must run from needs.plan.outputs.gazebo-observations"),
                     ("GAZEBO_RUNTIME", "must use the digest-pinned GAZEBO_RUNTIME image"),
@@ -741,7 +748,7 @@ def check_matrix(root: Path) -> list[str]:
                     ("include-system-site-packages = true", "must enable include-system-site-packages for Gazebo Python bindings"),
                     ("LIVINGPROOF_IMAGE_REF=${{ env.GAZEBO_RUNTIME }}", "must persist LIVINGPROOF_IMAGE_REF for provenance"),
                 ):
-                    if needle not in gazebo_job:
+                    if needle not in gazebo_clean:
                         errors.append(f"{QUALIFY_WORKFLOW} observe-gazebo job {message}.")
 
     verify_wf = root / ".github/workflows/verify.yml"

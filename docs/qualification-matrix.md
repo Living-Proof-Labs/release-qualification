@@ -169,8 +169,12 @@ block and the `uses:` pins in the workflow hold it:
   installed versions for `trial.robot`, `trial.sim`, and the top-level
   `evaluators` packages (`livingproof-evaluator-run` and
   `livingproof-evaluator-scenario`; 3.1.28 and 2.5.3 in `livingproof` 17.8.4,
-  3.1.29 and 2.5.4 in `livingproof-gazebo` 17.8.5). Native packaged-config
-  resolution inside `livingproof-verifier` is tracked in
+  3.1.29 and 2.5.4 in `livingproof-gazebo` 17.8.5, which also ships
+  `livingproof-unitree-go1` 4.3.0 instead of 4.2.0). For non-MuJoCo entries
+  whose packaged config bakes `<prefix>-mujoco-<scenario>` into `trial.name`,
+  `resolve-config` relabels only that exact matching slice to
+  `<prefix>-<sim>-<scenario>` while still rejecting any other mismatch. Native
+  packaged-config resolution inside `livingproof-verifier` is tracked in
   [livingproof-verifier#154](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/154);
 - verify-action v1.8.0, livingproof-results-github-actions v4.7.1 (which locks
   `livingproof-results` 4.9.1 so `UNSUPPORTED` verdicts and `preconditions`
@@ -243,7 +247,7 @@ never reported as a pass.
    exclusion matching a combination or observation, a file or `packaged:` config
    ref that does not match its entry, missing top-level `evaluators` when
    `packaged:` refs are used, or missing `resolve-config` /
-   `observe` / `check-observation` wiring in `.github/workflows/qualify.yml`.
+   `observe` / `observe-gazebo` / `check-observation` wiring in `.github/workflows/qualify.yml`.
 4. Open a pull request. The Qualify workflow runs the changed matrix on it.
 
 ## Overlay one candidate library

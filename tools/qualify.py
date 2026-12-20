@@ -289,10 +289,20 @@ def resolve_config(
     if not isinstance(trial, dict):
         raise QualifyError(f"Packaged config {config_ref!r} must contain a 'trial' object.")
     if "name" in trial and trial["name"] != combo_id:
-        raise QualifyError(
-            f"Packaged config {config_ref!r} sets trial.name {trial['name']!r}, "
-            f"expected {combo_id!r}."
+        # Packaged robot configs currently bake "-mujoco-<scenario>" into trial.name;
+        # rewrite only when resolving that exact same slice for another simulator.
+        sim_suffix = f"-{combo_sim}-{cfg_scenario}"
+        same_slice_other_sim = (
+            combo_sim != "mujoco"
+            and combo_id.endswith(sim_suffix)
+            and trial["name"] == f"{combo_id[: -len(sim_suffix)]}-mujoco-{cfg_scenario}"
         )
+        if not same_slice_other_sim:
+            raise QualifyError(
+                f"Packaged config {config_ref!r} sets trial.name {trial['name']!r}, "
+                f"expected {combo_id!r}."
+            )
+        trial["name"] = combo_id
     scenario_ref = trial.get("scenario")
     if (
         not isinstance(scenario_ref, str)
