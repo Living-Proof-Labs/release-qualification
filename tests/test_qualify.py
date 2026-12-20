@@ -82,6 +82,32 @@ class RepositoryCopy(unittest.TestCase):
     def combinations(self) -> list[dict]:
         return qualify.load_combinations(self.root)
 
+    def obs_config_file(self) -> Path:
+        path = self.root / "resolved-obs-config.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "format": "livingproof-verifier-config/2.0.0",
+                    "trial": {
+                        "name": "g1-mujoco-walk-corner-left",
+                        "robot": "unitree-g1@5.2.1",
+                        "sim": "mujoco@9.3.14",
+                        "configuration": "playground",
+                        "scenario": "walk-corner-left@0.3.0",
+                        "world": {"id": "hallway-corner", "version": "0.3.0"},
+                        "duration_s": 27,
+                        "command": {"velocity_command": [0.5, 0, 0]},
+                    },
+                    "evaluators": [
+                        {"package": "livingproof-evaluator-run", "version": "3.1.28"},
+                        {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return path
+
 
 class CandidateValidationTests(unittest.TestCase):
     def test_valid_candidate(self) -> None:
@@ -467,12 +493,14 @@ class ObservationTests(RepositoryCopy):
 
     def test_accepts_measured_fail_or_pass_with_passing_integrity(self) -> None:
         combo = self.obs_combo()
+        cfg = self.obs_config_file()
         for verdict in ("FAIL", "PASS"):
             with self.subTest(verdict=verdict):
                 summary = qualify.check_observation(
                     self.root,
                     self.obs_run(verdict=verdict, integrity="PASS", scenario_verdict=verdict),
                     combo,
+                    config_file=cfg,
                 )
                 self.assertEqual(summary["verdict"], verdict)
                 self.assertEqual(summary["integrity_verdict"], "PASS")
@@ -590,19 +618,25 @@ class ObservationTests(RepositoryCopy):
         missing_scen_ver["scenario"]["version"] = ""
         cases.append((missing_scen_ver, "scenario.version must be a non-empty string"))
 
+        cfg = self.obs_config_file()
         for doc, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(qualify.QualifyError, message):
-                qualify.check_observation(self.root, doc, combo)
+                qualify.check_observation(self.root, doc, combo, config_file=cfg)
 
+        with self.assertRaisesRegex(qualify.QualifyError, "packaged robot scenario ref"):
+            qualify.check_observation(self.root, self.obs_run(), combo)
+        with self.assertRaisesRegex(qualify.QualifyError, "Missing observation config"):
+            qualify.check_observation(self.root, self.obs_run(), combo, config_file=self.root / "missing.json")
         with self.assertRaisesRegex(qualify.QualifyError, "Missing observation config"):
             qualify.check_observation(self.root, self.obs_run(), {"id": "x", "config": "qualification/configs/missing.json"})
         with self.assertRaisesRegex(qualify.QualifyError, "non-empty 'config' path"):
             qualify.check_observation(self.root, self.obs_run(), {"id": "x"})
         with self.assertRaisesRegex(qualify.QualifyError, "must be a JSON object"):
-            qualify.check_observation(self.root, [], combo)
+            qualify.check_observation(self.root, [], combo, config_file=cfg)
 
     def test_check_observation_accepts_unsupported_only_with_unmet_precondition(self) -> None:
         combo = self.obs_combo()
+        cfg = self.obs_config_file()
         doc = self.obs_run(verdict="UNSUPPORTED")
         doc["evaluators"] = []
         doc["preconditions"] = [
@@ -612,7 +646,7 @@ class ObservationTests(RepositoryCopy):
                 "detail": "not listed in robot manifest scenarios",
             }
         ]
-        summary = qualify.check_observation(self.root, doc, combo)
+        summary = qualify.check_observation(self.root, doc, combo, config_file=cfg)
         self.assertEqual(summary["verdict"], "UNSUPPORTED")
         self.assertIsNone(summary["integrity_verdict"])
         self.assertEqual(summary["evaluators"], [])
@@ -635,7 +669,7 @@ class ObservationTests(RepositoryCopy):
                 {"name": "scenario_supported", "met": False, "required": True},
             ],
         )
-        mixed_summary = qualify.check_observation(self.root, mixed, combo)
+        mixed_summary = qualify.check_observation(self.root, mixed, combo, config_file=cfg)
         self.assertEqual(
             mixed_summary["preconditions"],
             [{"name": "scenario_supported", "met": False}],
@@ -706,7 +740,7 @@ class ObservationTests(RepositoryCopy):
 
         for case, bad, message in bad_cases:
             with self.subTest(case=case), self.assertRaisesRegex(qualify.QualifyError, message):
-                qualify.check_observation(self.root, bad, combo)
+                qualify.check_observation(self.root, bad, combo, config_file=cfg)
 
     def test_build_evidence_rejects_invalid_lane_and_candidate_observation(self) -> None:
         combo = self.obs_combo()
@@ -763,10 +797,12 @@ class ObservationTests(RepositoryCopy):
 
         run_path = self.root / "obs-run.json"
         run_path.write_text(json.dumps(self.obs_run(verdict="FAIL")), encoding="utf-8")
+        cfg = self.obs_config_file()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = qualify.main([
-                "--root", str(self.root), "check-observation", "--run-json", str(run_path), "--combination", combo_json
+                "--root", str(self.root), "check-observation", "--run-json", str(run_path),
+                "--combination", combo_json, "--config-file", str(cfg),
             ])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out.getvalue())["verdict"], "FAIL")
@@ -934,6 +970,7 @@ class WorkflowWiringTests(RepositoryCopy):
     def test_observation_gate_blocks_bad_integrity_or_provenance_and_allows_trusted_fail(self) -> None:
         obs_combo = qualify.load_observations(self.root)[0]
         combo_json = json.dumps(obs_combo)
+        cfg = self.obs_config_file()
         base = run_json("g1-mujoco-walk-corner-left", verdict="FAIL")
         base["scenario"] = {"id": "walk-corner-left", "version": "0.3.0", "sha256": "1" * 64}
         base["world"] = {"id": "hallway-corner", "version": "0.3.0", "sha256": "2" * 64}
@@ -960,6 +997,7 @@ class WorkflowWiringTests(RepositoryCopy):
                     code = qualify.main([
                         "--root", str(self.root), "check-observation",
                         "--run-json", str(run_path), "--combination", combo_json,
+                        "--config-file", str(cfg),
                         "--integrity-evaluator", "livingproof-run-integrity",
                     ])
                 self.assertEqual(code, 2)
@@ -973,6 +1011,7 @@ class WorkflowWiringTests(RepositoryCopy):
             code = qualify.main([
                 "--root", str(self.root), "check-observation",
                 "--run-json", str(good_fail_path), "--combination", combo_json,
+                "--config-file", str(cfg),
                 "--integrity-evaluator", "livingproof-run-integrity",
             ])
         self.assertEqual(code, 0)
@@ -988,6 +1027,345 @@ class WorkflowWiringTests(RepositoryCopy):
                 "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n",
                 RUNTIME, COMMIT, "123", RUN_URL,
             )
+
+
+class PackagedConfigTests(RepositoryCopy):
+    def _fake_dist(self, version: str, robot_id: str | None = None):
+        profile_path = None
+        rel = None
+        if robot_id is not None:
+            profile_dir = self.root / f"fake-{robot_id}"
+            profile_dir.mkdir(exist_ok=True)
+            profile_path = profile_dir / "robot.json"
+            profile_path.write_text(json.dumps({"id": robot_id}), encoding="utf-8")
+            rel = type("FakePath", (), {"name": "robot.json", "parts": ("pkg", "robot.json"), "as_posix": lambda s: "pkg/robot.json"})()
+
+        class FakeDist:
+            def __init__(self) -> None:
+                self.version = version
+                self.files = (rel,) if rel is not None else ()
+
+            def locate_file(self, _rel):
+                return profile_path
+
+        return FakeDist()
+
+    def _fake_entry_points(self, robot_eps: list, sim_eps: list):
+        def _lookup(*, group: str):
+            if group == qualify.ROBOT_ENTRY_POINT_GROUP:
+                return robot_eps
+            if group == qualify.SIM_ENTRY_POINT_GROUP:
+                return sim_eps
+            return []
+
+        return _lookup
+
+    def _ep(self, name: str, dist):
+        return type("FakeEP", (), {"name": name, "dist": dist})()
+
+    def _g1_combo(self) -> dict:
+        return {
+            "id": "g1-mujoco-walk-hallway",
+            "robot": "unitree-g1",
+            "sim": "mujoco",
+            "scenario": "walk-hallway",
+            "config": "packaged:unitree-g1/walk-hallway",
+            "purpose": "test",
+        }
+
+    def test_parse_packaged_config_and_load_evaluators(self) -> None:
+        self.assertIsNone(qualify.parse_packaged_config("qualification/configs/mock-mock.json"))
+        self.assertEqual(
+            qualify.parse_packaged_config("packaged:unitree-g1/walk-hallway"),
+            ("unitree-g1", "walk-hallway"),
+        )
+        for bad in ("packaged:", "packaged:g1", "packaged:g1/", "packaged:Bad/walk", "packaged:g1/walk/extra"):
+            with self.subTest(bad=bad), self.assertRaises(qualify.QualifyError):
+                qualify.parse_packaged_config(bad)
+        self.assertEqual(
+            qualify.load_evaluators(self.root),
+            ["livingproof-evaluator-run", "livingproof-evaluator-scenario"],
+        )
+
+    def test_resolve_config_resolves_robot_json_profile_and_overlays_versions(self) -> None:
+        ep_fn = self._fake_entry_points(
+            [self._ep("g1", self._fake_dist("5.2.1", "unitree-g1")), self._ep("mock", self._fake_dist("4.1.1"))],
+            [self._ep("mujoco", self._fake_dist("9.3.14"))],
+        )
+        calls: list[tuple[str, str]] = []
+
+        def fake_load(robot_ep_name: str, scenario_id: str) -> dict:
+            calls.append((robot_ep_name, scenario_id))
+            return {
+                "format": "livingproof-verifier-config/2.0.0",
+                "trial": {
+                    "configuration": "playground",
+                    "scenario": "walk-hallway@0.2.0",
+                    "world": {"id": "hallway-open", "version": "0.2.0"},
+                },
+            }
+
+        versions = {
+            "livingproof-evaluator-run": "3.1.28",
+            "livingproof-evaluator-scenario": "2.5.3",
+        }
+        resolved = qualify.resolve_config(
+            self.root,
+            self._g1_combo(),
+            entry_points_fn=ep_fn,
+            load_scenario_fn=fake_load,
+            dist_version_fn=versions.__getitem__,
+        )
+        self.assertEqual(calls, [("g1", "walk-hallway")])
+        self.assertEqual(
+            resolved,
+            {
+                "format": "livingproof-verifier-config/2.0.0",
+                "trial": {
+                    "robot": "unitree-g1@5.2.1",
+                    "sim": "mujoco@9.3.14",
+                    "configuration": "playground",
+                    "scenario": "walk-hallway@0.2.0",
+                    "world": {"id": "hallway-open", "version": "0.2.0"},
+                },
+                "evaluators": [
+                    {"package": "livingproof-evaluator-run", "version": "3.1.28"},
+                    {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
+                ],
+            },
+        )
+
+    def test_resolve_config_handles_exact_robot_name_and_existing_matching_evaluators(self) -> None:
+        ep_fn = self._fake_entry_points(
+            [self._ep("unitree-g1", self._fake_dist("5.2.1"))],
+            [self._ep("mujoco", self._fake_dist("9.3.14"))],
+        )
+        pkg_doc = {
+            "format": "livingproof-verifier-config/2.0.0",
+            "trial": {
+                "name": "g1-mujoco-walk-hallway",
+                "robot": "unitree-g1@5.2.1",
+                "sim": "mujoco@9.3.14",
+                "scenario": "walk-hallway@0.2.0",
+            },
+            "evaluators": [{"package": "livingproof-evaluator-run", "version": "3.1.28"}],
+        }
+        resolved = qualify.resolve_config(
+            self.root,
+            self._g1_combo(),
+            entry_points_fn=ep_fn,
+            load_scenario_fn=lambda _r, _s: pkg_doc,
+            dist_version_fn=lambda _pkg: "3.1.28",
+        )
+        self.assertEqual(resolved, pkg_doc)
+
+    def test_resolve_config_rejects_mismatches_and_missing_dependencies(self) -> None:
+        ep_fn = self._fake_entry_points(
+            [self._ep("g1", self._fake_dist("5.2.1", "unitree-g1"))],
+            [self._ep("mujoco", self._fake_dist("9.3.14"))],
+        )
+        valid_pkg = {
+            "format": "livingproof-verifier-config/2.0.0",
+            "trial": {"scenario": "walk-hallway@0.2.0"},
+        }
+        versions = {
+            "livingproof-evaluator-run": "3.1.28",
+            "livingproof-evaluator-scenario": "2.5.3",
+        }
+
+        cases = [
+            (
+                "robot ref mismatch",
+                dict(self._g1_combo(), config="packaged:unitree-go1/walk-hallway"),
+                ep_fn,
+                valid_pkg,
+                "names robot 'unitree-go1'",
+            ),
+            (
+                "scenario ref mismatch",
+                dict(self._g1_combo(), config="packaged:unitree-g1/walk-corner-left"),
+                ep_fn,
+                valid_pkg,
+                "names scenario 'walk-corner-left'",
+            ),
+            (
+                "missing robot",
+                self._g1_combo(),
+                self._fake_entry_points([], [self._ep("mujoco", self._fake_dist("9.3.14"))]),
+                valid_pkg,
+                "No installed 'livingproof.robots' entry point",
+            ),
+            (
+                "ambiguous robot",
+                self._g1_combo(),
+                self._fake_entry_points(
+                    [self._ep("g1-a", self._fake_dist("5.2.1", "unitree-g1")), self._ep("g1-b", self._fake_dist("5.2.1", "unitree-g1"))],
+                    [self._ep("mujoco", self._fake_dist("9.3.14"))],
+                ),
+                valid_pkg,
+                "Multiple 'livingproof.robots' distributions",
+            ),
+            (
+                "missing sim",
+                self._g1_combo(),
+                self._fake_entry_points([self._ep("g1", self._fake_dist("5.2.1", "unitree-g1"))], []),
+                valid_pkg,
+                "No installed 'livingproof.sims' entry point",
+            ),
+            (
+                "bad format",
+                self._g1_combo(),
+                ep_fn,
+                {"format": "bad", "trial": {"scenario": "walk-hallway@0.2.0"}},
+                "must use format",
+            ),
+            (
+                "bad trial name",
+                self._g1_combo(),
+                ep_fn,
+                {"format": "livingproof-verifier-config/2.0.0", "trial": {"name": "wrong", "scenario": "walk-hallway@0.2.0"}},
+                "sets trial.name 'wrong'",
+            ),
+            (
+                "bad trial scenario",
+                self._g1_combo(),
+                ep_fn,
+                {"format": "livingproof-verifier-config/2.0.0", "trial": {"scenario": "walk-corner-left@0.3.0"}},
+                "trial.scenario must be 'walk-hallway@<version>'",
+            ),
+            (
+                "conflicting trial robot",
+                self._g1_combo(),
+                ep_fn,
+                {"format": "livingproof-verifier-config/2.0.0", "trial": {"robot": "unitree-g1@1.0.0", "scenario": "walk-hallway@0.2.0"}},
+                "conflicts with installed 'unitree-g1@5.2.1'",
+            ),
+            (
+                "conflicting trial sim",
+                self._g1_combo(),
+                ep_fn,
+                {"format": "livingproof-verifier-config/2.0.0", "trial": {"sim": "mujoco@1.0.0", "scenario": "walk-hallway@0.2.0"}},
+                "conflicts with installed 'mujoco@9.3.14'",
+            ),
+            (
+                "conflicting evaluator version",
+                self._g1_combo(),
+                ep_fn,
+                {
+                    "format": "livingproof-verifier-config/2.0.0",
+                    "trial": {"scenario": "walk-hallway@0.2.0"},
+                    "evaluators": [{"package": "livingproof-evaluator-run", "version": "1.0.0"}],
+                },
+                "pins livingproof-evaluator-run==1.0.0, but 3.1.28 is installed",
+            ),
+            (
+                "duplicate pre-existing evaluator",
+                self._g1_combo(),
+                ep_fn,
+                {
+                    "format": "livingproof-verifier-config/2.0.0",
+                    "trial": {"scenario": "walk-hallway@0.2.0"},
+                    "evaluators": [
+                        {"package": "livingproof-evaluator-run", "version": "3.1.28"},
+                        {"package": "livingproof_evaluator_run", "version": "3.1.28"},
+                    ],
+                },
+                "repeats evaluator package",
+            ),
+            (
+                "empty combo id",
+                dict(self._g1_combo(), id=" "),
+                ep_fn,
+                valid_pkg,
+                "must specify a non-empty 'id'",
+            ),
+        ]
+        for label, combo, eps, pkg_doc, expected in cases:
+            with self.subTest(label=label), self.assertRaisesRegex(qualify.QualifyError, expected):
+                qualify.resolve_config(
+                    self.root,
+                    combo,
+                    entry_points_fn=eps,
+                    load_scenario_fn=lambda _r, _s, d=pkg_doc: d,
+                    dist_version_fn=versions.__getitem__,
+                )
+
+        # Missing evaluator package raises a clear QualifyError.
+        def _missing_pkg(name: str) -> str:
+            raise qualify.importlib.metadata.PackageNotFoundError(name)
+
+        with self.assertRaisesRegex(qualify.QualifyError, "is not installed in the runtime image"):
+            qualify.resolve_config(
+                self.root,
+                self._g1_combo(),
+                entry_points_fn=ep_fn,
+                load_scenario_fn=lambda _r, _s: valid_pkg,
+                dist_version_fn=_missing_pkg,
+            )
+
+        # Matrix omitting top-level evaluators when packaged config omits evaluators fails.
+        matrix_path = self.root / qualify.MATRIX_PATH
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+        del matrix["evaluators"]
+        matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+        with self.assertRaisesRegex(qualify.QualifyError, "declares no top-level 'evaluators'"):
+            qualify.resolve_config(
+                self.root,
+                self._g1_combo(),
+                entry_points_fn=ep_fn,
+                load_scenario_fn=lambda _r, _s: valid_pkg,
+                dist_version_fn=versions.__getitem__,
+            )
+
+    def test_check_observation_validates_config_file_shape_and_identity(self) -> None:
+        combo = qualify.load_observations(self.root)[0]
+        run_doc = run_json("g1-mujoco-walk-corner-left", verdict="FAIL")
+        run_doc["scenario"] = {"id": "walk-corner-left", "version": "0.3.0", "sha256": "1" * 64}
+        run_doc["world"] = {"id": "hallway-corner", "version": "0.3.0", "sha256": "2" * 64}
+        run_doc["evaluators"] = [
+            {"id": "livingproof-run-integrity", "version": "3.1.28", "verdict": "PASS"},
+            {"id": "livingproof-scenario", "version": "2.5.3", "verdict": "FAIL"},
+        ]
+        bad_shape = self.root / "bad-shape.json"
+        bad_shape.write_text("[]", encoding="utf-8")
+        with self.assertRaisesRegex(qualify.QualifyError, "must be a JSON object"):
+            qualify.check_observation(self.root, run_doc, combo, config_file=bad_shape)
+        mismatch = self.obs_config_file()
+        cfg = json.loads(mismatch.read_text(encoding="utf-8"))
+        cfg["trial"]["robot"] = "unitree-go1@4.2.0"
+        mismatch.write_text(json.dumps(cfg), encoding="utf-8")
+        with self.assertRaisesRegex(qualify.QualifyError, "trial.robot is 'unitree-go1@4.2.0'"):
+            qualify.check_observation(self.root, run_doc, combo, config_file=mismatch)
+
+    def test_resolve_config_cli_supports_file_configs_and_stdout(self) -> None:
+        mock_combo = self.combinations()[0]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = qualify.main([
+                "--root", str(self.root), "resolve-config",
+                "--combination", json.dumps(mock_combo), "--out", "-",
+            ])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["trial"]["name"], "mock-mock")
+
+        dest = self.root / "out/mock.json"
+        code = qualify.main([
+            "--root", str(self.root), "resolve-config",
+            "--combination", json.dumps(mock_combo), "--out", str(dest),
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(dest.read_text(encoding="utf-8"))["trial"]["name"], "mock-mock")
+
+        for bad_arg, expected in (("{", "not valid JSON"), ("[]", "must be a JSON object")):
+            with self.subTest(bad_arg=bad_arg):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = qualify.main([
+                        "--root", str(self.root), "resolve-config",
+                        "--combination", bad_arg, "--out", "-",
+                    ])
+                self.assertEqual(code, 2)
+                self.assertIn(expected, err.getvalue())
 
 
 if __name__ == "__main__":

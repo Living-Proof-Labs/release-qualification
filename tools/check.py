@@ -250,11 +250,14 @@ def _check_entry_list(
     section: str,
     seen_ids: set[str],
     triples: set[tuple[str, str, str]],
-) -> tuple[list[str], bool, bool]:
+    *,
+    evaluator_packages: list[str] | None = None,
+) -> tuple[list[str], bool, bool, bool]:
     """Validate matrix combination or observation entries and their verifier configs."""
     errors: list[str] = []
     has_mock = False
     has_real = False
+    has_packaged = False
     for index, combo in enumerate(entries):
         where = f"{MATRIX_PATH} {section}[{index}]"
         if not isinstance(combo, dict):
@@ -280,45 +283,160 @@ def _check_entry_list(
         else:
             has_real = True
 
-        config_path = root / combo["config"]
-        if not combo["config"].startswith("qualification/configs/") or not config_path.is_file():
-            errors.append(f"{where} config {combo['config']!r} must be an existing file under qualification/configs/.")
+        config_ref = combo["config"]
+        if config_ref.startswith(qualify.PACKAGED_CONFIG_PREFIX):
+            has_packaged = True
+            try:
+                parsed = qualify.parse_packaged_config(config_ref)
+            except qualify.QualifyError as exc:
+                errors.append(f"{where} {exc}")
+                continue
+            assert parsed is not None
+            pkg_robot, pkg_scenario = parsed
+            if pkg_robot != combo["robot"]:
+                errors.append(
+                    f"{where} config {config_ref!r} names robot {pkg_robot!r}, "
+                    f"expected {combo['robot']!r}."
+                )
+            if combo["scenario"] == "none" or pkg_scenario != combo["scenario"]:
+                errors.append(
+                    f"{where} config {config_ref!r} names scenario {pkg_scenario!r}, "
+                    f"expected non-'none' scenario {combo['scenario']!r}."
+                )
+            if evaluator_packages is not None and not evaluator_packages:
+                errors.append(
+                    f"{where} uses packaged config {config_ref!r}, so {MATRIX_PATH} must declare "
+                    "a non-empty top-level 'evaluators' list."
+                )
+            continue
+
+        config_path = root / config_ref
+        if not config_ref.startswith("qualification/configs/") or not config_path.is_file():
+            errors.append(
+                f"{where} config {config_ref!r} must be an existing file under qualification/configs/ "
+                "or a 'packaged:<robot>/<scenario>' reference."
+            )
             continue
         try:
             config = json.loads(config_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            errors.append(f"{combo['config']} is not valid JSON: {exc}")
+            errors.append(f"{config_ref} is not valid JSON: {exc}")
             continue
         trial = config.get("trial") if isinstance(config, dict) else None
         if not isinstance(trial, dict) or config.get("format") != VERIFIER_CONFIG_FORMAT:
-            errors.append(f"{combo['config']} must use format {VERIFIER_CONFIG_FORMAT!r} with a 'trial' object.")
+            errors.append(f"{config_ref} must use format {VERIFIER_CONFIG_FORMAT!r} with a 'trial' object.")
             continue
         # A config may leave trial.name out, as the customer template does, so the
         # verifier derives the trial name. A name it does set must be the combination id.
         if "name" in trial and trial.get("name") != combo_id:
             errors.append(
-                f"{combo['config']} trial.name must equal the combination id {combo_id!r} or be left out."
+                f"{config_ref} trial.name must equal the combination id {combo_id!r} or be left out."
             )
         for field, expected in (("robot", combo["robot"]), ("sim", combo["sim"])):
             actual = _reference_id(trial.get(field))
             if actual != expected:
                 errors.append(
-                    f"{combo['config']} trial.{field} must be '{expected}@<version>' to match {where}; found {trial.get(field)!r}."
+                    f"{config_ref} trial.{field} must be '{expected}@<version>' to match {where}; found {trial.get(field)!r}."
                 )
         scenario = trial.get("scenario")
         if combo["scenario"] == "none":
             if scenario is not None:
-                errors.append(f"{combo['config']} names scenario {scenario!r}, but {where} says 'none'.")
+                errors.append(f"{config_ref} names scenario {scenario!r}, but {where} says 'none'.")
         elif _reference_id(scenario) != combo["scenario"]:
             errors.append(
-                f"{combo['config']} trial.scenario must be '{combo['scenario']}@<version>' to match {where}; found {scenario!r}."
+                f"{config_ref} trial.scenario must be '{combo['scenario']}@<version>' to match {where}; found {scenario!r}."
             )
         evaluators = config.get("evaluators")
         if not isinstance(evaluators, list) or not evaluators or not all(
             isinstance(ev, dict) and ev.get("package") and ev.get("version") for ev in evaluators
         ):
-            errors.append(f"{combo['config']} must name each evaluator by package and exact version.")
-    return errors, has_mock, has_real
+            errors.append(f"{config_ref} must name each evaluator by package and exact version.")
+    return errors, has_mock, has_real, has_packaged
+
+
+def _parse_job_steps(job_text: str) -> list[tuple[str, str]]:
+    """Return [(step_name, step_body)] for a job block."""
+    steps: list[tuple[str, str]] = []
+    if "\n    steps:\n" not in job_text:
+        return steps
+    steps_text = job_text.split("\n    steps:\n", 1)[1]
+    current_name = ""
+    current_lines: list[str] = []
+    for sline in steps_text.splitlines():
+        if sline.startswith("      - "):
+            if current_lines:
+                steps.append((current_name, "\n".join(current_lines)))
+            current_name = sline[8:].strip()
+            current_lines = [sline]
+        elif current_lines:
+            current_lines.append(sline)
+    if current_lines:
+        steps.append((current_name, "\n".join(current_lines)))
+
+    named: list[tuple[str, str]] = []
+    for raw_header, body in steps:
+        name = raw_header
+        for cand in [raw_header, *[ln.strip() for ln in body.splitlines()]]:
+            if cand.startswith("name:"):
+                name = cand.split(":", 1)[1].strip().strip("'\"")
+                break
+        named.append((name, body))
+    return named
+
+
+def _check_packaged_config_steps(job_name: str, job_text: str, *, require_config_file: bool) -> list[str]:
+    """Validate Resolve verifier config runs before Verify (and --config-file reaches check-observation)."""
+    errors: list[str] = []
+    named = _parse_job_steps(job_text)
+    step_index: dict[str, int] = {}
+    step_clean: dict[str, str] = {}
+    for idx, (sname, sbody) in enumerate(named):
+        step_index.setdefault(sname, idx)
+        step_clean.setdefault(
+            sname,
+            "\n".join(
+                cleaned
+                for ln in sbody.splitlines()
+                if not (cleaned := _strip_yaml_comment(ln)).lstrip().startswith("#")
+            ),
+        )
+    res_name = "Resolve verifier config"
+    if res_name not in step_index:
+        errors.append(
+            f"{QUALIFY_WORKFLOW} {job_name} job must call 'tools/qualify.py resolve-config' "
+            f"in step {res_name!r} when entries use packaged configs."
+        )
+    else:
+        rclean = step_clean[res_name]
+        if not re.search(r"tools/qualify\.py(?:\s+--root\s+\S+)?\s+resolve-config", rclean):
+            errors.append(
+                f"{QUALIFY_WORKFLOW} {job_name} job must call 'tools/qualify.py resolve-config' "
+                f"in step {res_name!r}."
+            )
+        if not re.search(r"^\s{8}id:\s*config\s*$", rclean, re.M):
+            errors.append(f"{QUALIFY_WORKFLOW} {job_name} step {res_name!r} must set id: config.")
+    if "Verify" not in step_index:
+        errors.append(f"{QUALIFY_WORKFLOW} {job_name} job is missing step 'Verify'.")
+    else:
+        if res_name in step_index and step_index[res_name] >= step_index["Verify"]:
+            errors.append(
+                f"{QUALIFY_WORKFLOW} {job_name} job must run {res_name!r} before 'Verify'."
+            )
+        if "config: ${{ steps.config.outputs.path }}" not in step_clean["Verify"]:
+            errors.append(
+                f"{QUALIFY_WORKFLOW} {job_name} job must pass "
+                "'config: ${{ steps.config.outputs.path }}' to Verify."
+            )
+    if require_config_file:
+        obs_step = "Check observation evidence and integrity"
+        if obs_step not in step_index or not re.search(
+            r"tools/qualify\.py\s+check-observation\b.*--config-file\b", step_clean[obs_step]
+        ):
+            errors.append(
+                f"{QUALIFY_WORKFLOW} {job_name} job must pass '--config-file' to check-observation "
+                "when observations use packaged configs."
+            )
+    return errors
 
 
 def check_matrix(root: Path) -> list[str]:
@@ -334,12 +452,24 @@ def check_matrix(root: Path) -> list[str]:
     if not isinstance(matrix, dict) or matrix.get("format") != MATRIX_FORMAT:
         return [f"{MATRIX_PATH} must be an object with format {MATRIX_FORMAT!r}."]
 
+    evaluator_packages: list[str] = []
+    evaluators_invalid = False
+    if "evaluators" in matrix:
+        try:
+            evaluator_packages = qualify.load_evaluators(root)
+        except qualify.QualifyError as exc:
+            errors.append(str(exc))
+            evaluators_invalid = True
+
+    entry_evals = None if evaluators_invalid else evaluator_packages
     combinations = matrix.get("combinations")
     if not isinstance(combinations, list) or not combinations:
         return [f"{MATRIX_PATH} must list at least one combination under 'combinations'."]
     seen_ids: set[str] = set()
     triples: set[tuple[str, str, str]] = set()
-    combo_errors, has_mock, has_real = _check_entry_list(root, combinations, "combinations", seen_ids, triples)
+    combo_errors, has_mock, has_real, has_packaged_combos = _check_entry_list(
+        root, combinations, "combinations", seen_ids, triples, evaluator_packages=entry_evals
+    )
     errors.extend(combo_errors)
 
     if not has_mock:
@@ -348,12 +478,15 @@ def check_matrix(root: Path) -> list[str]:
         errors.append(f"{MATRIX_PATH} must include at least one real robot and simulator combination.")
 
     has_observations = False
+    has_packaged_obs = False
     if "observations" in matrix:
         observations = matrix["observations"]
         if not isinstance(observations, list):
             errors.append(f"{MATRIX_PATH} 'observations' must be a list when present.")
         else:
-            obs_errors, _, _ = _check_entry_list(root, observations, "observations", seen_ids, triples)
+            obs_errors, _, _, has_packaged_obs = _check_entry_list(
+                root, observations, "observations", seen_ids, triples, evaluator_packages=entry_evals
+            )
             errors.extend(obs_errors)
             has_observations = bool(observations)
 
@@ -383,6 +516,10 @@ def check_matrix(root: Path) -> list[str]:
         qualify_job = _job_block(text, "qualify") or ""
         if "fail-fast: false" not in qualify_job:
             errors.append(f"{QUALIFY_WORKFLOW} must set fail-fast: false so every combination records a result.")
+        if has_packaged_combos:
+            errors.extend(
+                _check_packaged_config_steps("qualify", qualify_job, require_config_file=False)
+            )
         record_job = _job_block(text, "record") or ""
         if not re.search(r"^\s{4}needs:\s*\[plan,\s*qualify\]\s*$", record_job, re.M):
             errors.append(f"{QUALIFY_WORKFLOW} record job must declare needs: [plan, qualify].")
@@ -401,6 +538,10 @@ def check_matrix(root: Path) -> list[str]:
                     errors.append(f"{QUALIFY_WORKFLOW} observe job must pass --lane observation to evidence.")
                 if "tools/qualify.py check-observation" not in observe_job:
                     errors.append(f"{QUALIFY_WORKFLOW} observe job must call 'tools/qualify.py check-observation'.")
+                if has_packaged_obs:
+                    errors.extend(
+                        _check_packaged_config_steps("observe", observe_job, require_config_file=True)
+                    )
                 steps: list[tuple[str, str]] = []
                 if "\n    steps:\n" in observe_job:
                     steps_text = observe_job.split("\n    steps:\n", 1)[1]

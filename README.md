@@ -124,7 +124,7 @@ required gate.
 | [`.github/workflows/manual-previews.yml`](.github/workflows/manual-previews.yml) | Republishes the manual for pull request previews and after Qualify on `main` |
 | [`.github/workflows/pages.yml`](.github/workflows/pages.yml) | The single GitHub Pages deployer: latest release manual plus open previews |
 | [`qualification/matrix.json`](qualification/matrix.json) | Explicit robot × simulator × scenario combinations and stated exclusions |
-| [`qualification/configs/`](qualification/configs/mock-mock.json) | One verifier config per combination |
+| [`qualification/configs/`](qualification/configs/mock-mock.json) | Mock verifier config (robot scenario configs are resolved from installed packages via `packaged:<robot>/<scenario>`) |
 | [`fixtures/smoke-mock-config.json`](fixtures/smoke-mock-config.json) | Mock verifier configuration for the `Verify → Results → Report` smoke check |
 | [`tools/qualify.py`](tools/qualify.py) | Plans Qualify runs, overlays one candidate library, writes evidence and assembles the last passing set |
 | [`tools/check.py`](tools/check.py) | Fast deterministic repository, pin, Pages deployment, and workflow checks |
