@@ -1,26 +1,26 @@
 {
   "format": "release-qualification-last-passing/1",
-  "commit": "41e736d8dca11bf9041493484378c6dc45dbe1a8",
+  "commit": "b4dc2e60f0d2c9d4a6a50f05a4a0e064039b23b0",
   "run": {
-    "id": "50460187441",
-    "url": "https://github.com/Living-Proof-Labs/release-qualification/actions/runs/50460187441"
+    "id": "50585856958",
+    "url": "https://github.com/Living-Proof-Labs/release-qualification/actions/runs/50585856958"
   },
   "image": {
-    "ref": "ghcr.io/living-proof-labs/livingproof:17.6.3@sha256:a53c29b7afe05cb7db5eb95eb8c92b753ac9f5793e692eaadde2a0d59d5a73c9",
-    "digest": "sha256:a53c29b7afe05cb7db5eb95eb8c92b753ac9f5793e692eaadde2a0d59d5a73c9"
+    "ref": "ghcr.io/living-proof-labs/livingproof:17.8.3@sha256:5edf14333fdd43fdb5ea28a9305cbeb1b0a071752c34610720c1dae6d2047115",
+    "digest": "sha256:5edf14333fdd43fdb5ea28a9305cbeb1b0a071752c34610720c1dae6d2047115"
   },
-  "verifier_version": "20.13.0",
+  "verifier_version": "20.14.2",
   "packages": [],
   "actions": [
     {
       "action": "Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer",
-      "sha": "5611548d1c598591c1db14bc604439af8dce30e5",
-      "tag": "v2.10.0"
+      "sha": "94e0e0bcf404b7fe78ba9f5599c235c91d7c8007",
+      "tag": "v2.11.0"
     },
     {
       "action": "Living-Proof-Labs/livingproof-results-github-actions",
-      "sha": "cd33420b6a7a08949906d3dc4244da6d584e1157",
-      "tag": "v4.6.2"
+      "sha": "5dca88c9b935dddcadcb411de7fd335758aed6f5",
+      "tag": "v4.6.4"
     },
     {
       "action": "Living-Proof-Labs/report-action",
@@ -60,11 +60,11 @@
       "sim": "mock",
       "scenario": "none",
       "config": "qualification/configs/mock-mock.json",
-      "run_id": "01a28d36-d065-7d51-a9aa-912f6c49207c",
+      "run_id": "01a291ea-50c4-7548-9020-00437af5595e",
       "verdict": "PASS",
-      "verifier_version": "20.13.0",
-      "config_sha256": "210d20c9dbb9f84b7ae46f310beb75e54669959597e5419dd9183a2bb5853717",
-      "simulator_version": "5.1.18",
+      "verifier_version": "20.14.2",
+      "config_sha256": "f6c28494569b651a1f282f8a845c6809c9e44d3c160c1194d81555895454fab2",
+      "simulator_version": "5.1.19",
       "evaluators": [
         {
           "id": "mock-evaluator-pass",
@@ -79,20 +79,20 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "qualification/configs/g1-mujoco-walk-hallway.json",
-      "run_id": "01a28d38-7459-73e7-89f9-c6690091cda0",
+      "run_id": "01a291eb-ed3e-70e5-8f39-6a40c8cc1438",
       "verdict": "PASS",
-      "verifier_version": "20.13.0",
-      "config_sha256": "5d38e02bf66ae12aebefd7c78d990122aa4d75ba54227df30cdfef184bdc2495",
+      "verifier_version": "20.14.2",
+      "config_sha256": "72d2ac7efa3abadc72b468d40f36cdafcf482ed36f168aaa811f4c2580fca70d",
       "simulator_version": "9.3.14",
       "evaluators": [
         {
           "id": "livingproof-run-integrity",
-          "version": "3.1.26",
+          "version": "3.1.27",
           "verdict": "PASS"
         },
         {
           "id": "livingproof-scenario",
-          "version": "2.2.14",
+          "version": "2.5.3",
           "verdict": "PASS"
         }
       ]
@@ -103,20 +103,20 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "qualification/configs/go1-mujoco-walk-hallway.json",
-      "run_id": "01a28d38-370c-7b17-acdb-3bcc0914a4c2",
+      "run_id": "01a291eb-b93e-7296-8c99-6a0a54cae371",
       "verdict": "PASS",
-      "verifier_version": "20.13.0",
-      "config_sha256": "92f1f2882a6ac895af4389a24026ad95f758b56756226ed250c5efa7591c7ced",
+      "verifier_version": "20.14.2",
+      "config_sha256": "408544f226e9e7476783f9ba3a415f7ee4f8c27ca8a90b5cf6c770609d1d5570",
       "simulator_version": "9.3.14",
       "evaluators": [
         {
           "id": "livingproof-run-integrity",
-          "version": "3.1.26",
+          "version": "3.1.27",
           "verdict": "PASS"
         },
         {
           "id": "livingproof-scenario",
-          "version": "2.2.14",
+          "version": "2.5.3",
           "verdict": "PASS"
         }
       ]
@@ -127,20 +127,20 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "qualification/configs/t1-mujoco-walk-hallway.json",
-      "run_id": "01a28d37-5dcf-7e7b-8216-d98ce61d71b6",
+      "run_id": "01a291eb-07ca-79ae-8d56-68259485837d",
       "verdict": "PASS",
-      "verifier_version": "20.13.0",
-      "config_sha256": "37d532d2cc3158977c2b661653a6b42ba5eb52b741def303654d49c3747be33c",
+      "verifier_version": "20.14.2",
+      "config_sha256": "d619cb83d4e245c9a7c3e925926775857420ba06354a4250da1496b5edccea61",
       "simulator_version": "9.3.14",
       "evaluators": [
         {
           "id": "livingproof-run-integrity",
-          "version": "3.1.26",
+          "version": "3.1.27",
           "verdict": "PASS"
         },
         {
           "id": "livingproof-scenario",
-          "version": "2.2.14",
+          "version": "2.5.3",
           "verdict": "PASS"
         }
       ]
