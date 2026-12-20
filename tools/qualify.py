@@ -252,6 +252,8 @@ def resolve_config(
     combo_robot = combination.get("robot")
     combo_sim = combination.get("sim")
     combo_scenario = combination.get("scenario")
+    if not isinstance(combo_id, str) or not combo_id.strip():
+        raise QualifyError("Matrix entry must specify a non-empty 'id'.")
     if cfg_robot != combo_robot:
         raise QualifyError(
             f"Packaged config ref {config_ref!r} names robot {cfg_robot!r}, "
@@ -342,6 +344,7 @@ def resolve_config(
         existing = doc["evaluators"]
         if not isinstance(existing, list) or not existing:
             raise QualifyError(f"Packaged config {config_ref!r} 'evaluators' must be a non-empty list.")
+        seen_evals: set[str] = set()
         for ev in existing:
             if (
                 not isinstance(ev, dict)
@@ -353,6 +356,12 @@ def resolve_config(
                 raise QualifyError(
                     f"Packaged config {config_ref!r} must name each evaluator by package and exact version."
                 )
+            canon = canonical_name(ev["package"])
+            if canon in seen_evals:
+                raise QualifyError(
+                    f"Packaged config {config_ref!r} repeats evaluator package {ev['package']!r}."
+                )
+            seen_evals.add(canon)
             try:
                 installed = ver_fn(ev["package"])
             except importlib.metadata.PackageNotFoundError as exc:
@@ -630,6 +639,25 @@ def check_observation(
         if not config_file.is_file():
             raise QualifyError(f"Missing observation config: {config_file}.")
         config = load_json(config_file, f"observation config {config_file}")
+        if not isinstance(config, dict):
+            raise QualifyError(f"Observation config {config_file} must be a JSON object.")
+        trial = config.get("trial")
+        if not isinstance(trial, dict):
+            raise QualifyError(f"Observation config {config_file} must contain a 'trial' object.")
+        combo_id = combination.get("id")
+        if "name" in trial and combo_id is not None and trial.get("name") != combo_id:
+            raise QualifyError(
+                f"Observation config {config_file} trial.name is {trial.get('name')!r}, expected {combo_id!r}."
+            )
+        for field in ("robot", "sim"):
+            expected_id = combination.get(field)
+            actual = trial.get(field)
+            if isinstance(expected_id, str) and expected_id:
+                actual_id = actual.split("@", 1)[0] if isinstance(actual, str) and actual.count("@") == 1 else None
+                if actual_id != expected_id:
+                    raise QualifyError(
+                        f"Observation config {config_file} trial.{field} is {actual!r}, expected '{expected_id}@<version>'."
+                    )
     else:
         config_rel = combination.get("config")
         if not isinstance(config_rel, str) or not config_rel.strip():
@@ -643,7 +671,9 @@ def check_observation(
         if not config_path.is_file():
             raise QualifyError(f"Missing observation config: {config_rel}.")
         config = load_json(config_path, f"observation config {config_rel}")
-    trial = config.get("trial") if isinstance(config, dict) and isinstance(config.get("trial"), dict) else {}
+        if not isinstance(config, dict):
+            raise QualifyError(f"Observation config {config_rel} must be a JSON object.")
+        trial = config.get("trial") if isinstance(config.get("trial"), dict) else {}
     scenario_ref = trial.get("scenario")
     if isinstance(scenario_ref, str) and scenario_ref.count("@") == 1:
         scen_id, scen_ver = scenario_ref.split("@")

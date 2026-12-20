@@ -124,16 +124,17 @@ block and the `uses:` pins in the workflow hold it:
   and corner scenarios) use `packaged:<robot>/<scenario>` instead of checked-in
   copies under `qualification/configs/`. Before `Verify`, `tools/qualify.py
   resolve-config` runs inside the runtime image (after installing any candidate
-  `--packages` overlay), loads the scenario JSON via
+  `packages` overlay via `livingproof install`), loads the scenario JSON via
   `livingproof_robot.load_scenario_config`, and fills exact installed versions
   for `trial.robot`, `trial.sim`, and the top-level `evaluators` packages
   (`livingproof-evaluator-run` and `livingproof-evaluator-scenario`; 3.1.28 and
   2.5.3 in `livingproof` 17.8.4). Native packaged-config resolution inside
   `livingproof-verifier` is tracked in
   [livingproof-verifier#154](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/154);
-- verify-action v1.8.0, livingproof-results-github-actions v4.6.4,
-  report-action v1.10.1 and attach-review-offer v2.11.0, each pinned by full
-  commit and release tag.
+- verify-action v1.8.0, livingproof-results-github-actions v4.7.1 (which locks
+  `livingproof-results` 4.9.1 so `UNSUPPORTED` verdicts and `preconditions`
+  validate), report-action v1.10.1 and attach-review-offer v2.11.0, each pinned
+  by full commit and release tag.
 
 Each packaged G1, Go1, and T1 scenario config defines the robot repository's
 trial parameters (`configuration`, `scenario`, `world`, and where specified

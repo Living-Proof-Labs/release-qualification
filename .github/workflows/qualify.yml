@@ -83,7 +83,7 @@ jobs:
           if [[ "$CONFIG" == packaged:* ]]; then
             out_file="${RUNNER_TEMP}/resolved-config/${COMBINATION_ID}.json"
             mkdir -p "$(dirname "$out_file")"
-            if [[ -n "${PLAN_PACKAGES// }" ]]; then
+            if [[ -n "${PLAN_PACKAGES//[[:space:]]/}" ]]; then
               IFS=$' \t\n' read -r -d '' -a pkg_specs <<<"$PLAN_PACKAGES" || true
               docker run --rm --entrypoint bash \
                 -e HOME=/tmp \
@@ -119,7 +119,7 @@ jobs:
 
       - name: Save results
         id: results
-        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
+        uses: Living-Proof-Labs/livingproof-results-github-actions@4679d2eb9f5f2626939d903b988c3c6546ef5505 # v4.7.1
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
@@ -201,7 +201,11 @@ jobs:
             echo "- Run ID: \`${RUN_ID:-none}\`"
             echo "- Repository commit: \`$COMMIT\`"
             if [[ "$CONFIG" == packaged:* ]]; then
-              echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\`)"
+              if [[ -n "${PLAN_PACKAGES//[[:space:]]/}" ]]; then
+                echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\` with package overrides \`$PLAN_PACKAGES\`)"
+              else
+                echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\`)"
+              fi
             else
               echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
             fi
@@ -249,7 +253,7 @@ jobs:
           if [[ "$CONFIG" == packaged:* ]]; then
             out_file="${RUNNER_TEMP}/resolved-config/${COMBINATION_ID}.json"
             mkdir -p "$(dirname "$out_file")"
-            if [[ -n "${PLAN_PACKAGES// }" ]]; then
+            if [[ -n "${PLAN_PACKAGES//[[:space:]]/}" ]]; then
               IFS=$' \t\n' read -r -d '' -a pkg_specs <<<"$PLAN_PACKAGES" || true
               docker run --rm --entrypoint bash \
                 -e HOME=/tmp \
@@ -295,7 +299,7 @@ jobs:
       - name: Save results
         id: results
         if: ${{ !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success' }}
-        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
+        uses: Living-Proof-Labs/livingproof-results-github-actions@4679d2eb9f5f2626939d903b988c3c6546ef5505 # v4.7.1
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
@@ -378,7 +382,11 @@ jobs:
             echo "- Run ID: \`${RUN_ID:-none}\`"
             echo "- Repository commit: \`$COMMIT\`"
             if [[ "$CONFIG" == packaged:* ]]; then
-              echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\`)"
+              if [[ -n "${PLAN_PACKAGES//[[:space:]]/}" ]]; then
+                echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\` with package overrides \`$PLAN_PACKAGES\`)"
+              else
+                echo "- Config: \`$CONFIG\` (resolved from installed robot package in \`$RUNTIME\`)"
+              fi
             else
               echo "- Config: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$COMMIT/$CONFIG"
             fi

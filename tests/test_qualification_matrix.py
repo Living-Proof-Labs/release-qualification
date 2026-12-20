@@ -237,7 +237,39 @@ class QualificationMatrixTests(unittest.TestCase):
             with self.subTest(label=label):
                 workflow.write_text(mutated, encoding="utf-8")
                 self._assert_error(expected)
+        # Missing id: config and Resolve verifier config moved after Verify must also fail.
+        with self.subTest(label="qualify missing id config"):
+            workflow.write_text(original.replace("        id: config\n", "", 1), encoding="utf-8")
+            self._assert_error("step 'Resolve verifier config' must set id: config")
+        with self.subTest(label="qualify comment spoof"):
+            spoofed = head.replace(
+                "exec python /work/tools/qualify.py --root /work resolve-config --combination \"$LIVINGPROOF_QUALIFY_COMBINATION\" --out -",
+                "true",
+            ).replace(
+                "                /work/tools/qualify.py --root /work resolve-config",
+                "                # /work/tools/qualify.py --root /work resolve-config",
+            )
+            workflow.write_text(spoofed + marker + observe_body + "\n  record:\n" + tail, encoding="utf-8")
+            self._assert_error("qualify job must call 'tools/qualify.py resolve-config'")
+        with self.subTest(label="qualify resolve after verify"):
+            res_hdr = "      - name: Resolve verifier config\n"
+            ver_hdr = "      - name: Verify\n"
+            pre, after_res = head.split(res_hdr, 1)
+            res_body, after_ver_split = after_res.split(ver_hdr, 1)
+            save_hdr = "      - name: Save results\n"
+            ver_body, post = after_ver_split.split(save_hdr, 1)
+            reordered = pre + ver_hdr + ver_body + res_hdr + res_body + save_hdr + post
+            workflow.write_text(reordered + marker + observe_body + "\n  record:\n" + tail, encoding="utf-8")
+            self._assert_error("must run 'Resolve verifier config' before 'Verify'")
         workflow.write_text(original, encoding="utf-8")
+
+    def test_invalid_top_level_evaluators_does_not_cascade_to_every_entry(self) -> None:
+        matrix = self._matrix()
+        matrix["evaluators"] = []
+        self._write_matrix(matrix)
+        errors = repo_check.check_matrix(self.root)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("must be a non-empty list of distribution names", errors[0])
 
     def test_rejects_duplicate_id_across_combinations_and_observations(self) -> None:
         matrix = self._matrix()

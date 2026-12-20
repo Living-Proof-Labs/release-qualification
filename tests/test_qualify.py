@@ -1258,6 +1258,27 @@ class PackagedConfigTests(RepositoryCopy):
                 },
                 "pins livingproof-evaluator-run==1.0.0, but 3.1.28 is installed",
             ),
+            (
+                "duplicate pre-existing evaluator",
+                self._g1_combo(),
+                ep_fn,
+                {
+                    "format": "livingproof-verifier-config/2.0.0",
+                    "trial": {"scenario": "walk-hallway@0.2.0"},
+                    "evaluators": [
+                        {"package": "livingproof-evaluator-run", "version": "3.1.28"},
+                        {"package": "livingproof_evaluator_run", "version": "3.1.28"},
+                    ],
+                },
+                "repeats evaluator package",
+            ),
+            (
+                "empty combo id",
+                dict(self._g1_combo(), id=" "),
+                ep_fn,
+                valid_pkg,
+                "must specify a non-empty 'id'",
+            ),
         ]
         for label, combo, eps, pkg_doc, expected in cases:
             with self.subTest(label=label), self.assertRaisesRegex(qualify.QualifyError, expected):
@@ -1268,6 +1289,53 @@ class PackagedConfigTests(RepositoryCopy):
                     load_scenario_fn=lambda _r, _s, d=pkg_doc: d,
                     dist_version_fn=versions.__getitem__,
                 )
+
+        # Missing evaluator package raises a clear QualifyError.
+        def _missing_pkg(name: str) -> str:
+            raise qualify.importlib.metadata.PackageNotFoundError(name)
+
+        with self.assertRaisesRegex(qualify.QualifyError, "is not installed in the runtime image"):
+            qualify.resolve_config(
+                self.root,
+                self._g1_combo(),
+                entry_points_fn=ep_fn,
+                load_scenario_fn=lambda _r, _s: valid_pkg,
+                dist_version_fn=_missing_pkg,
+            )
+
+        # Matrix omitting top-level evaluators when packaged config omits evaluators fails.
+        matrix_path = self.root / qualify.MATRIX_PATH
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+        del matrix["evaluators"]
+        matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+        with self.assertRaisesRegex(qualify.QualifyError, "declares no top-level 'evaluators'"):
+            qualify.resolve_config(
+                self.root,
+                self._g1_combo(),
+                entry_points_fn=ep_fn,
+                load_scenario_fn=lambda _r, _s: valid_pkg,
+                dist_version_fn=versions.__getitem__,
+            )
+
+    def test_check_observation_validates_config_file_shape_and_identity(self) -> None:
+        combo = qualify.load_observations(self.root)[0]
+        run_doc = run_json("g1-mujoco-walk-corner-left", verdict="FAIL")
+        run_doc["scenario"] = {"id": "walk-corner-left", "version": "0.3.0", "sha256": "1" * 64}
+        run_doc["world"] = {"id": "hallway-corner", "version": "0.3.0", "sha256": "2" * 64}
+        run_doc["evaluators"] = [
+            {"id": "livingproof-run-integrity", "version": "3.1.28", "verdict": "PASS"},
+            {"id": "livingproof-scenario", "version": "2.5.3", "verdict": "FAIL"},
+        ]
+        bad_shape = self.root / "bad-shape.json"
+        bad_shape.write_text("[]", encoding="utf-8")
+        with self.assertRaisesRegex(qualify.QualifyError, "must be a JSON object"):
+            qualify.check_observation(self.root, run_doc, combo, config_file=bad_shape)
+        mismatch = self.obs_config_file()
+        cfg = json.loads(mismatch.read_text(encoding="utf-8"))
+        cfg["trial"]["robot"] = "unitree-go1@4.2.0"
+        mismatch.write_text(json.dumps(cfg), encoding="utf-8")
+        with self.assertRaisesRegex(qualify.QualifyError, "trial.robot is 'unitree-go1@4.2.0'"):
+            qualify.check_observation(self.root, run_doc, combo, config_file=mismatch)
 
     def test_resolve_config_cli_supports_file_configs_and_stdout(self) -> None:
         mock_combo = self.combinations()[0]
@@ -1287,6 +1355,17 @@ class PackagedConfigTests(RepositoryCopy):
         ])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(dest.read_text(encoding="utf-8"))["trial"]["name"], "mock-mock")
+
+        for bad_arg, expected in (("{", "not valid JSON"), ("[]", "must be a JSON object")):
+            with self.subTest(bad_arg=bad_arg):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = qualify.main([
+                        "--root", str(self.root), "resolve-config",
+                        "--combination", bad_arg, "--out", "-",
+                    ])
+                self.assertEqual(code, 2)
+                self.assertIn(expected, err.getvalue())
 
 
 if __name__ == "__main__":
