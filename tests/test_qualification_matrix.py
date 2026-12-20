@@ -145,6 +145,27 @@ class QualificationMatrixTests(unittest.TestCase):
                 "g1-mujoco-walk-corner-backward-return",
                 "go1-mujoco-walk-corner-backward-return",
                 "t1-mujoco-walk-corner-backward-return",
+                "g1-gazebo-walk-hallway",
+                "go1-gazebo-walk-hallway",
+                "t1-gazebo-walk-hallway",
+                "g1-gazebo-walk-corner-left",
+                "g1-gazebo-walk-corner-right",
+                "go1-gazebo-walk-corner-left",
+                "go1-gazebo-walk-corner-right",
+                "t1-gazebo-walk-corner-left",
+                "t1-gazebo-walk-corner-right",
+                "g1-gazebo-walk-hallway-turn-return",
+                "go1-gazebo-walk-hallway-turn-return",
+                "t1-gazebo-walk-hallway-turn-return",
+                "g1-gazebo-walk-hallway-backward-return",
+                "go1-gazebo-walk-hallway-backward-return",
+                "t1-gazebo-walk-hallway-backward-return",
+                "g1-gazebo-walk-corner-turn-return",
+                "go1-gazebo-walk-corner-turn-return",
+                "t1-gazebo-walk-corner-turn-return",
+                "g1-gazebo-walk-corner-backward-return",
+                "go1-gazebo-walk-corner-backward-return",
+                "t1-gazebo-walk-corner-backward-return",
             ],
         )
         for obs in observations:
@@ -203,35 +224,67 @@ class QualificationMatrixTests(unittest.TestCase):
         workflow = self.root / ".github/workflows/qualify.yml"
         original = workflow.read_text(encoding="utf-8")
         marker = "\n  observe:\n"
+        gz_marker = "\n  observe-gazebo:\n"
         head, observe = original.split(marker, 1)
-        observe_body, tail = observe.split("\n  record:\n", 1)
+        observe_body, after_observe = observe.split(gz_marker, 1)
+        gazebo_body, tail = after_observe.split("\n  record:\n", 1)
         for label, mutated, expected in (
             (
                 "qualify resolve-config",
-                head.replace("resolve-config", "true") + marker + observe_body + "\n  record:\n" + tail,
+                head.replace("resolve-config", "true") + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "qualify job must call 'tools/qualify.py resolve-config'",
             ),
             (
                 "qualify config output",
                 head.replace("config: ${{ steps.config.outputs.path }}", "config: ${{ matrix.config }}")
-                + marker + observe_body + "\n  record:\n" + tail,
+                + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "qualify job must pass 'config: ${{ steps.config.outputs.path }}'",
             ),
             (
                 "observe resolve-config",
-                head + marker + observe_body.replace("resolve-config", "true") + "\n  record:\n" + tail,
+                head + marker + observe_body.replace("resolve-config", "true") + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "observe job must call 'tools/qualify.py resolve-config'",
             ),
             (
                 "observe config output",
                 head + marker + observe_body.replace("config: ${{ steps.config.outputs.path }}", "config: ${{ matrix.config }}")
-                + "\n  record:\n" + tail,
+                + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "observe job must pass 'config: ${{ steps.config.outputs.path }}'",
             ),
             (
                 "observe --config-file",
-                head + marker + observe_body.replace("--config-file", "--unused") + "\n  record:\n" + tail,
+                head + marker + observe_body.replace("--config-file", "--unused") + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "observe job must pass '--config-file' to check-observation",
+            ),
+            (
+                "observe-gazebo resolve-config",
+                head + marker + observe_body + gz_marker + gazebo_body.replace("resolve-config", "true") + "\n  record:\n" + tail,
+                "observe-gazebo job must call 'tools/qualify.py resolve-config'",
+            ),
+            (
+                "observe-gazebo --config-file",
+                head + marker + observe_body + gz_marker + gazebo_body.replace("--config-file", "--unused") + "\n  record:\n" + tail,
+                "observe-gazebo job must pass '--config-file' to check-observation",
+            ),
+            (
+                "observe-gazebo wheel sha256",
+                head + marker + observe_body + gz_marker + gazebo_body.replace("GAZEBO_SIM_WHEEL_SHA256", "UNUSED") + "\n  record:\n" + tail,
+                "must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256",
+            ),
+            (
+                "observe-gazebo system-site-packages",
+                head + marker + observe_body + gz_marker + gazebo_body.replace("include-system-site-packages = true", "include-system-site-packages = false") + "\n  record:\n" + tail,
+                "must enable include-system-site-packages",
+            ),
+            (
+                "observe-gazebo image ref env",
+                head + marker + observe_body + gz_marker + gazebo_body.replace("LIVINGPROOF_IMAGE_REF=${{ env.GAZEBO_RUNTIME }}", "UNUSED=1") + "\n  record:\n" + tail,
+                "must persist LIVINGPROOF_IMAGE_REF for provenance",
+            ),
+            (
+                "missing observe-gazebo job",
+                head + marker + observe_body + "\n  record:\n" + tail,
+                "must define an observe-gazebo job when Gazebo observations are listed",
             ),
         ):
             with self.subTest(label=label):
@@ -249,7 +302,7 @@ class QualificationMatrixTests(unittest.TestCase):
                 "                /work/tools/qualify.py --root /work resolve-config",
                 "                # /work/tools/qualify.py --root /work resolve-config",
             )
-            workflow.write_text(spoofed + marker + observe_body + "\n  record:\n" + tail, encoding="utf-8")
+            workflow.write_text(spoofed + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail, encoding="utf-8")
             self._assert_error("qualify job must call 'tools/qualify.py resolve-config'")
         with self.subTest(label="qualify resolve after verify"):
             res_hdr = "      - name: Resolve verifier config\n"
@@ -259,7 +312,7 @@ class QualificationMatrixTests(unittest.TestCase):
             save_hdr = "      - name: Save results\n"
             ver_body, post = after_ver_split.split(save_hdr, 1)
             reordered = pre + ver_hdr + ver_body + res_hdr + res_body + save_hdr + post
-            workflow.write_text(reordered + marker + observe_body + "\n  record:\n" + tail, encoding="utf-8")
+            workflow.write_text(reordered + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail, encoding="utf-8")
             self._assert_error("must run 'Resolve verifier config' before 'Verify'")
         workflow.write_text(original, encoding="utf-8")
 

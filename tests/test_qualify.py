@@ -213,14 +213,21 @@ class PlanTests(RepositoryCopy):
     def test_baseline_plan(self) -> None:
         outputs = qualify.plan(self.root, "workflow_dispatch", BASE_VERIFIER, BASE_PACKAGES,
                                fetch=lambda url: self.fail("baseline must not call PyPI"))
+        expected_default, expected_gazebo = qualify.split_observations(qualify.load_observations(self.root))
         self.assertEqual(outputs["label"], "baseline")
         self.assertEqual(outputs["candidate"], "")
         self.assertEqual(outputs["candidate-wheel"], "")
         self.assertEqual(outputs["packages"], BASE_PACKAGES)
         self.assertEqual(json.loads(outputs["combinations"]), self.combinations())
-        self.assertEqual(json.loads(outputs["observations"]), qualify.load_observations(self.root))
+        self.assertEqual(json.loads(outputs["observations"]), expected_default)
+        self.assertEqual(json.loads(outputs["gazebo-observations"]), expected_gazebo)
+        self.assertEqual(len(expected_default), 18)
+        self.assertEqual(len(expected_gazebo), 21)
+        self.assertTrue(all(o["sim"] != "gazebo" for o in expected_default))
+        self.assertTrue(all(o["sim"] == "gazebo" for o in expected_gazebo))
         self.assertNotIn("\n", outputs["combinations"])
         self.assertNotIn("\n", outputs["observations"])
+        self.assertNotIn("\n", outputs["gazebo-observations"])
 
     def test_candidate_plan_on_pull_request(self) -> None:
         self.write_candidate(candidate_doc())
@@ -250,7 +257,16 @@ class PlanTests(RepositoryCopy):
         keys = [line.split("=", 1)[0] for line in out.getvalue().splitlines()]
         self.assertEqual(
             keys,
-            ["combinations", "observations", "label", "candidate", "candidate-wheel", "verifier-version", "packages"],
+            [
+                "combinations",
+                "observations",
+                "gazebo-observations",
+                "label",
+                "candidate",
+                "candidate-wheel",
+                "verifier-version",
+                "packages",
+            ],
         )
         self.write_candidate(candidate_doc())
         err = io.StringIO()
@@ -1158,6 +1174,61 @@ class PackagedConfigTests(RepositoryCopy):
             dist_version_fn=lambda _pkg: "3.1.28",
         )
         self.assertEqual(resolved, pkg_doc)
+
+    def test_resolve_config_relabels_matching_mujoco_trial_name_for_gazebo(self) -> None:
+        ep_fn = self._fake_entry_points(
+            [self._ep("go1", self._fake_dist("4.3.0", "unitree-go1"))],
+            [self._ep("gazebo", self._fake_dist("2.6.3"))],
+        )
+        combo = {
+            "id": "go1-gazebo-walk-hallway",
+            "robot": "unitree-go1",
+            "sim": "gazebo",
+            "scenario": "walk-hallway",
+            "config": "packaged:unitree-go1/walk-hallway",
+            "purpose": "test",
+        }
+        pkg_doc = {
+            "format": "livingproof-verifier-config/2.0.0",
+            "trial": {
+                "name": "go1-mujoco-walk-hallway",
+                "scenario": "walk-hallway@0.2.0",
+            },
+        }
+        versions = {
+            "livingproof-evaluator-run": "3.1.29",
+            "livingproof-evaluator-scenario": "2.5.4",
+        }
+        resolved = qualify.resolve_config(
+            self.root,
+            combo,
+            entry_points_fn=ep_fn,
+            load_scenario_fn=lambda _r, _s: pkg_doc,
+            dist_version_fn=versions.__getitem__,
+        )
+        self.assertEqual(resolved["trial"]["name"], "go1-gazebo-walk-hallway")
+        self.assertEqual(resolved["trial"]["sim"], "gazebo@2.6.3")
+        self.assertEqual(resolved["trial"]["robot"], "unitree-go1@4.3.0")
+
+        for bad_name in ("g1-mujoco-walk-hallway", "go1-mujoco-walk-corner-left", "wrong"):
+            with self.subTest(bad_name=bad_name), self.assertRaisesRegex(qualify.QualifyError, "sets trial.name"):
+                bad_doc = {
+                    "format": "livingproof-verifier-config/2.0.0",
+                    "trial": {"name": bad_name, "scenario": "walk-hallway@0.2.0"},
+                }
+                qualify.resolve_config(
+                    self.root,
+                    combo,
+                    entry_points_fn=ep_fn,
+                    load_scenario_fn=lambda _r, _s, d=bad_doc: d,
+                    dist_version_fn=versions.__getitem__,
+                )
+
+    def test_split_observations_partitions_cleanly(self) -> None:
+        self.assertEqual(qualify.split_observations([]), ([], []))
+        mj = {"id": "a", "sim": "mujoco"}
+        gz = {"id": "b", "sim": "gazebo"}
+        self.assertEqual(qualify.split_observations([mj, gz]), ([mj], [gz]))
 
     def test_resolve_config_rejects_mismatches_and_missing_dependencies(self) -> None:
         ep_fn = self._fake_entry_points(

@@ -24,11 +24,13 @@ never implies the full product of every robot, simulator and scenario.
 
 ## Observations
 
-Observations run in a separate `observe` job in `.github/workflows/qualify.yml`
-with `fail-fast: false`, on baseline runs only (skipped on candidate overlay
-pull requests because `observe` checks `needs.plan.outputs.label == 'baseline'`).
-They publish their Results, reports and review offers using the exact same
-released Actions, saving `qualification-baseline-observation-report-*`,
+Observations run in separate `observe` (MuJoCo on `RUNTIME`) and
+`observe-gazebo` (Gazebo on `GAZEBO_RUNTIME` with `GAZEBO_SIM_PACKAGE`) jobs in
+`.github/workflows/qualify.yml` with `fail-fast: false`, on baseline runs only
+(skipped on candidate overlay pull requests because both jobs check
+`needs.plan.outputs.label == 'baseline'`). They publish their Results, reports
+and review offers using the exact same released Actions, saving
+`qualification-baseline-observation-report-*`,
 `qualification-baseline-observation-review-report-*`,
 `qualification-baseline-observation-evidence-*`, and (on failure)
 `qualification-baseline-observation-failed-*` artifacts. Honest `FAIL` verdicts
@@ -83,17 +85,38 @@ integrity failures also fail `check-observation`.
 | `g1-mujoco-walk-corner-backward-return` | unitree-g1 | mujoco | walk-corner-backward-return | Corner-hallway backward-return observation on `hallway-corner` 0.3.0 ([robot-capability-specs#67](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/67)). Omits `command` per spec; the robot adapter does not yet declare `walk-corner-backward-return` support. |
 | `go1-mujoco-walk-corner-backward-return` | unitree-go1 | mujoco | walk-corner-backward-return | Corner-hallway backward-return observation on `hallway-corner` 0.3.0 ([robot-capability-specs#67](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/67)). Omits `command` per spec; the robot adapter does not yet declare `walk-corner-backward-return` support. |
 | `t1-mujoco-walk-corner-backward-return` | booster-t1 | mujoco | walk-corner-backward-return | Corner-hallway backward-return observation on `hallway-corner` 0.3.0 ([robot-capability-specs#67](https://github.com/Living-Proof-Labs/robot-capability-specs/issues/67)). Omits `command` per spec; the robot adapter does not yet declare `walk-corner-backward-return` support. |
+| `g1-gazebo-walk-hallway` | unitree-g1 | gazebo | walk-hallway | Gazebo hallway walk observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `go1-gazebo-walk-hallway` | unitree-go1 | gazebo | walk-hallway | Gazebo hallway walk observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `t1-gazebo-walk-hallway` | booster-t1 | gazebo | walk-hallway | Gazebo hallway walk observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `g1-gazebo-walk-corner-left` | unitree-g1 | gazebo | walk-corner-left | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `g1-gazebo-walk-corner-right` | unitree-g1 | gazebo | walk-corner-right | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `go1-gazebo-walk-corner-left` | unitree-go1 | gazebo | walk-corner-left | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `go1-gazebo-walk-corner-right` | unitree-go1 | gazebo | walk-corner-right | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `t1-gazebo-walk-corner-left` | booster-t1 | gazebo | walk-corner-left | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `t1-gazebo-walk-corner-right` | booster-t1 | gazebo | walk-corner-right | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `g1-gazebo-walk-hallway-turn-return` | unitree-g1 | gazebo | walk-hallway-turn-return | Gazebo straight-hallway turnaround-and-return observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `go1-gazebo-walk-hallway-turn-return` | unitree-go1 | gazebo | walk-hallway-turn-return | Gazebo straight-hallway turnaround-and-return observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `t1-gazebo-walk-hallway-turn-return` | booster-t1 | gazebo | walk-hallway-turn-return | Gazebo straight-hallway turnaround-and-return observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `g1-gazebo-walk-hallway-backward-return` | unitree-g1 | gazebo | walk-hallway-backward-return | Gazebo straight-hallway backward-return observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare backward-return support. |
+| `go1-gazebo-walk-hallway-backward-return` | unitree-go1 | gazebo | walk-hallway-backward-return | Gazebo straight-hallway backward-return observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare backward-return support. |
+| `t1-gazebo-walk-hallway-backward-return` | booster-t1 | gazebo | walk-hallway-backward-return | Gazebo straight-hallway backward-return observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare backward-return support. |
+| `g1-gazebo-walk-corner-turn-return` | unitree-g1 | gazebo | walk-corner-turn-return | Gazebo corner-hallway turnaround-and-return observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare `walk-corner-turn-return` support. |
+| `go1-gazebo-walk-corner-turn-return` | unitree-go1 | gazebo | walk-corner-turn-return | Gazebo corner-hallway turnaround-and-return observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare `walk-corner-turn-return` support. |
+| `t1-gazebo-walk-corner-turn-return` | booster-t1 | gazebo | walk-corner-turn-return | Gazebo corner-hallway turnaround-and-return observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare `walk-corner-turn-return` support. |
+| `g1-gazebo-walk-corner-backward-return` | unitree-g1 | gazebo | walk-corner-backward-return | Gazebo corner-hallway backward-return observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare `walk-corner-backward-return` support. |
+| `go1-gazebo-walk-corner-backward-return` | unitree-go1 | gazebo | walk-corner-backward-return | Gazebo corner-hallway backward-return observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare `walk-corner-backward-return` support. |
+| `t1-gazebo-walk-corner-backward-return` | booster-t1 | gazebo | walk-corner-backward-return | Gazebo corner-hallway backward-return observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). Omits `command` per spec; robot adapter does not yet declare `walk-corner-backward-return` support. |
 
 ## Exclusions
 
 | Robot | Simulator | Scenario | Reason |
 | --- | --- | --- | --- |
-| unitree-g1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4). |
+| unitree-g1 | gazebo | any | Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the `observe-gazebo` lane on `livingproof-gazebo` 17.8.5 with `livingproof-sim-gazebo` 2.6.3. |
 | unitree-g1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
 | unitree-go1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
 | booster-t1 | mujoco | any other | Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane. |
-| unitree-go1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4). |
-| booster-t1 | gazebo | any | livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4). |
+| unitree-go1 | gazebo | any | Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the `observe-gazebo` lane on `livingproof-gazebo` 17.8.5 with `livingproof-sim-gazebo` 2.6.3. |
+| booster-t1 | gazebo | any | Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the `observe-gazebo` lane on `livingproof-gazebo` 17.8.5 with `livingproof-sim-gazebo` 2.6.3. |
 
 A combination listed under Combinations or Observations is run even when a
 wildcard exclusion would otherwise match it. The check refuses an exclusion that
@@ -101,7 +124,9 @@ names a listed combination or observation exactly.
 
 ## The stack under qualification
 
-The stack is the released livingproof 17.8.4 image, which ships
+The MuJoCo baseline and observation stack stays on the released `livingproof`
+17.8.4 image (keeping MuJoCo as the suggested path and leaving
+`qualification/last-passing.json` unchanged). That image ships
 `livingproof-robot` 4.1.1 alongside `livingproof-unitree-g1` 5.2.1,
 `livingproof-unitree-go1` 4.2.0, and `livingproof-booster-t1` 4.2.0 (all
 exposing packaged scenario configs under `livingproof.robot_scenarios`),
@@ -116,20 +141,40 @@ block and the `uses:` pins in the workflow hold it:
   simulator and evaluator the matrix uses, so no baseline combination has
   package overrides. The verifier version a run used is read from its `run.json`
   and recorded;
+- Gazebo observation lanes run in the dedicated `observe-gazebo` job on
+  `ghcr.io/living-proof-labs/livingproof-gazebo:17.8.5` (pinned by its
+  multi-architecture index digest; `17.8.4` did not publish a Gazebo image),
+  with the released `livingproof-sim-gazebo` `2.6.3` wheel (`v2.6.3`, verified
+  against its pinned SHA-256 and release `SHA256SUMS`) overlaid through
+  `Living-Proof-Labs/livingproof/.github/actions/system-test` `v17.8.5`.
+  `prepare-image` enables `include-system-site-packages = true` in
+  `/opt/livingproof/pyvenv.cfg` so `gz.math7` and `gz.sim8` load without
+  shadowing `/opt/livingproof`'s `protobuf`, and persists `LIVINGPROOF_IMAGE_REF`
+  so `run.json` records the pinned Gazebo base image digest while
+  `provenance.simulator.name` records `gazebo`. `Verify` runs with
+  `media: 'false'` through the generated `PATH` wrapper; `Report` and
+  `Attach review offer` assemble artifacts on `RUNTIME` (`livingproof:17.8.4`),
+  and results publish to the qualification report history alongside MuJoCo;
 - the mock combination keeps `qualification/configs/mock-mock.json`, pinned to
   the versions the image locks: `livingproof-robot` 4.1.1, `livingproof-sim`
   5.1.20 and `livingproof-evaluator` 4.4.9. The verifier refuses a config whose
   version differs from the installed package;
-- the 21 robot scenario entries (G1, Go1, and Booster T1 across the 7 hallway
+- the packaged robot scenario entries (21 MuJoCo baseline and observation slices
+  plus 21 Gazebo observations across G1, Go1, and Booster T1 for the 7 hallway
   and corner scenarios) use `packaged:<robot>/<scenario>` instead of checked-in
   copies under `qualification/configs/`. Before `Verify`, `tools/qualify.py
-  resolve-config` runs inside the runtime image (after installing any candidate
-  `packages` overlay via `livingproof install`), loads the scenario JSON via
-  `livingproof_robot.load_scenario_config`, and fills exact installed versions
-  for `trial.robot`, `trial.sim`, and the top-level `evaluators` packages
-  (`livingproof-evaluator-run` and `livingproof-evaluator-scenario`; 3.1.28 and
-  2.5.3 in `livingproof` 17.8.4). Native packaged-config resolution inside
-  `livingproof-verifier` is tracked in
+  resolve-config` runs inside the relevant runtime image (after installing any
+  candidate `packages` overlay via `livingproof install` for MuJoCo), loads the
+  scenario JSON via `livingproof_robot.load_scenario_config`, and fills exact
+  installed versions for `trial.robot`, `trial.sim`, and the top-level
+  `evaluators` packages (`livingproof-evaluator-run` and
+  `livingproof-evaluator-scenario`; 3.1.28 and 2.5.3 in `livingproof` 17.8.4,
+  3.1.29 and 2.5.4 in `livingproof-gazebo` 17.8.5, which also ships
+  `livingproof-unitree-go1` 4.3.0 instead of 4.2.0). For non-MuJoCo entries
+  whose packaged config bakes `<prefix>-mujoco-<scenario>` into `trial.name`,
+  `resolve-config` relabels only that exact matching slice to
+  `<prefix>-<sim>-<scenario>` while still rejecting any other mismatch. Native
+  packaged-config resolution inside `livingproof-verifier` is tracked in
   [livingproof-verifier#154](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/154);
 - verify-action v1.8.0, livingproof-results-github-actions v4.7.1 (which locks
   `livingproof-results` 4.9.1 so `UNSUPPORTED` verdicts and `preconditions`
@@ -202,7 +247,7 @@ never reported as a pass.
    exclusion matching a combination or observation, a file or `packaged:` config
    ref that does not match its entry, missing top-level `evaluators` when
    `packaged:` refs are used, or missing `resolve-config` /
-   `observe` / `check-observation` wiring in `.github/workflows/qualify.yml`.
+   `observe` / `observe-gazebo` / `check-observation` wiring in `.github/workflows/qualify.yml`.
 4. Open a pull request. The Qualify workflow runs the changed matrix on it.
 
 ## Overlay one candidate library

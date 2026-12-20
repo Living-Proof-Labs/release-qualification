@@ -182,6 +182,174 @@
       "scenario": "walk-corner-backward-return",
       "config": "packaged:booster-t1/walk-corner-backward-return",
       "purpose": "Corner-hallway backward-return observation on hallway-corner 0.3.0 (robot-capability-specs#67). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway",
+      "config": "packaged:unitree-g1/walk-hallway",
+      "purpose": "Gazebo hallway walk observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway",
+      "config": "packaged:unitree-go1/walk-hallway",
+      "purpose": "Gazebo hallway walk observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway",
+      "config": "packaged:booster-t1/walk-hallway",
+      "purpose": "Gazebo hallway walk observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-corner-left",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-left",
+      "config": "packaged:unitree-g1/walk-corner-left",
+      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-corner-right",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-right",
+      "config": "packaged:unitree-g1/walk-corner-right",
+      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-corner-left",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-left",
+      "config": "packaged:unitree-go1/walk-corner-left",
+      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-corner-right",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-right",
+      "config": "packaged:unitree-go1/walk-corner-right",
+      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-corner-left",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-left",
+      "config": "packaged:booster-t1/walk-corner-left",
+      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-corner-right",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-right",
+      "config": "packaged:booster-t1/walk-corner-right",
+      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-turn-return",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-turn-return",
+      "config": "packaged:unitree-g1/walk-hallway-turn-return",
+      "purpose": "Gazebo straight-hallway turnaround-and-return observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; records outcome without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-turn-return",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-turn-return",
+      "config": "packaged:unitree-go1/walk-hallway-turn-return",
+      "purpose": "Gazebo straight-hallway turnaround-and-return observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; records outcome without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-turn-return",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-turn-return",
+      "config": "packaged:booster-t1/walk-hallway-turn-return",
+      "purpose": "Gazebo straight-hallway turnaround-and-return observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; records outcome without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-backward-return",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-backward-return",
+      "config": "packaged:unitree-g1/walk-hallway-backward-return",
+      "purpose": "Gazebo straight-hallway backward-return observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare backward-return support."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-backward-return",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-backward-return",
+      "config": "packaged:unitree-go1/walk-hallway-backward-return",
+      "purpose": "Gazebo straight-hallway backward-return observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare backward-return support."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-backward-return",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-backward-return",
+      "config": "packaged:booster-t1/walk-hallway-backward-return",
+      "purpose": "Gazebo straight-hallway backward-return observation on hallway-open 0.2.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare backward-return support."
+    },
+    {
+      "id": "g1-gazebo-walk-corner-turn-return",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-turn-return",
+      "config": "packaged:unitree-g1/walk-corner-turn-return",
+      "purpose": "Gazebo corner-hallway turnaround-and-return observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare walk-corner-turn-return support."
+    },
+    {
+      "id": "go1-gazebo-walk-corner-turn-return",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-turn-return",
+      "config": "packaged:unitree-go1/walk-corner-turn-return",
+      "purpose": "Gazebo corner-hallway turnaround-and-return observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare walk-corner-turn-return support."
+    },
+    {
+      "id": "t1-gazebo-walk-corner-turn-return",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-turn-return",
+      "config": "packaged:booster-t1/walk-corner-turn-return",
+      "purpose": "Gazebo corner-hallway turnaround-and-return observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare walk-corner-turn-return support."
+    },
+    {
+      "id": "g1-gazebo-walk-corner-backward-return",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-backward-return",
+      "config": "packaged:unitree-g1/walk-corner-backward-return",
+      "purpose": "Gazebo corner-hallway backward-return observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
+    },
+    {
+      "id": "go1-gazebo-walk-corner-backward-return",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-backward-return",
+      "config": "packaged:unitree-go1/walk-corner-backward-return",
+      "purpose": "Gazebo corner-hallway backward-return observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
+    },
+    {
+      "id": "t1-gazebo-walk-corner-backward-return",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-corner-backward-return",
+      "config": "packaged:booster-t1/walk-corner-backward-return",
+      "purpose": "Gazebo corner-hallway backward-return observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
     }
   ],
   "exclusions": [
@@ -189,7 +357,7 @@
       "robot": "unitree-g1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4)."
+      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.5 with livingproof-sim-gazebo 2.6.3."
     },
     {
       "robot": "unitree-g1",
@@ -213,13 +381,13 @@
       "robot": "unitree-go1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4)."
+      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.5 with livingproof-sim-gazebo 2.6.3."
     },
     {
       "robot": "booster-t1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "livingproof-sim-gazebo is not installed in the pinned shared image (livingproof 17.8.4)."
+      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.5 with livingproof-sim-gazebo 2.6.3."
     }
   ]
 }

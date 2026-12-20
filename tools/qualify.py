@@ -289,10 +289,20 @@ def resolve_config(
     if not isinstance(trial, dict):
         raise QualifyError(f"Packaged config {config_ref!r} must contain a 'trial' object.")
     if "name" in trial and trial["name"] != combo_id:
-        raise QualifyError(
-            f"Packaged config {config_ref!r} sets trial.name {trial['name']!r}, "
-            f"expected {combo_id!r}."
+        # Packaged robot configs currently bake "-mujoco-<scenario>" into trial.name;
+        # rewrite only when resolving that exact same slice for another simulator.
+        sim_suffix = f"-{combo_sim}-{cfg_scenario}"
+        same_slice_other_sim = (
+            combo_sim != "mujoco"
+            and combo_id.endswith(sim_suffix)
+            and trial["name"] == f"{combo_id[: -len(sim_suffix)]}-mujoco-{cfg_scenario}"
         )
+        if not same_slice_other_sim:
+            raise QualifyError(
+                f"Packaged config {config_ref!r} sets trial.name {trial['name']!r}, "
+                f"expected {combo_id!r}."
+            )
+        trial["name"] = combo_id
     scenario_ref = trial.get("scenario")
     if (
         not isinstance(scenario_ref, str)
@@ -493,11 +503,22 @@ def _fetch(url: str) -> bytes:
         return response.read()
 
 
+GAZEBO_SIM = "gazebo"
+
+
+def split_observations(observations: list[dict], *, sim: str = GAZEBO_SIM) -> tuple[list[dict], list[dict]]:
+    """Partition observations into default-runtime entries and entries for a dedicated simulator runtime."""
+    default_obs = [obs for obs in observations if obs.get("sim") != sim]
+    matched_obs = [obs for obs in observations if obs.get("sim") == sim]
+    return default_obs, matched_obs
+
+
 def plan(root: Path, event_name: str, verifier_version: str, packages: str,
          fetch: Callable[[str], bytes] = _fetch) -> dict[str, str]:
     """Return the GitHub outputs for one Qualify run."""
     combinations = load_combinations(root)
     observations = load_observations(root)
+    default_observations, gazebo_observations = split_observations(observations)
     candidate = read_candidate(root)
     if candidate is not None and not candidate_allowed(event_name):
         raise QualifyError(
@@ -509,7 +530,8 @@ def plan(root: Path, event_name: str, verifier_version: str, packages: str,
     version, specs = overlay(verifier_version, packages, candidate)
     return {
         "combinations": json.dumps(combinations, separators=(",", ":")),
-        "observations": json.dumps(observations, separators=(",", ":")),
+        "observations": json.dumps(default_observations, separators=(",", ":")),
+        "gazebo-observations": json.dumps(gazebo_observations, separators=(",", ":")),
         "label": "candidate" if candidate else "baseline",
         "candidate": f"{candidate['package']}={candidate['version']}" if candidate else "",
         "candidate-wheel": (
