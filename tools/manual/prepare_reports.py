@@ -64,8 +64,9 @@ class History:
 def default_runner(args: Sequence[str], env: dict[str, str]) -> str:
     proc = subprocess.run(list(args), cwd=ROOT, env=env, capture_output=True, text=True)
     if proc.returncode != 0:
-        first = (proc.stderr or proc.stdout or "").strip().splitlines()
-        reason = first[0] if first else f"exit code {proc.returncode}"
+        lines = [line for line in (proc.stderr or proc.stdout or "").strip().splitlines() if line.strip()]
+        errors = [line for line in lines if line.lstrip().startswith("Error:")]
+        reason = errors[-1] if errors else (lines[-1] if lines else f"exit code {proc.returncode}")
         raise HistoryError(f"{Path(args[0]).name} {args[1]} failed: {reason}")
     return proc.stdout
 
