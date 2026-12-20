@@ -112,6 +112,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" --entrypoint "" \
             -e HOME=/tmp -e GH_TOKEN \
             -v "$RUNNER_TEMP:$RUNNER_TEMP" \
+            -v "$(command -v gh):/usr/local/bin/gh:ro" \
             "$RUNTIME" \
             python -m livingproof_evaluator_mcp.review_history \
             --repo "$GITHUB_REPOSITORY" \
@@ -229,6 +230,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" --entrypoint "" \
             -e HOME=/tmp -e GH_TOKEN \
             -v "$RUNNER_TEMP:$RUNNER_TEMP" \
+            -v "$(command -v gh):/usr/local/bin/gh:ro" \
             "$RUNTIME" \
             python -m livingproof_evaluator_mcp.review_history \
             --repo "$GITHUB_REPOSITORY" \
