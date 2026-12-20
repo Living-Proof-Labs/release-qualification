@@ -167,7 +167,7 @@ jobs:
           if not offers:
               problems.append("the review-ready history has no AI Agent offer")
           for offer in offers:
-              rid = offer.parents[2].name
+              rid = offer.parents[3].name
               url = json.loads(offer.read_text())["run_url"]
               if url != f"run/{rid}/":
                   problems.append(f"history offer for {rid} has run_url {url!r}, not a relative link")
