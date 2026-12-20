@@ -87,7 +87,7 @@ class QualificationMatrixTests(unittest.TestCase):
             self.assertNotIn("packages", combo)
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
         for combo_id, robot in (("go1-mujoco-walk-hallway", "unitree-go1@4.0.27"),
-                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.20")):
+                                ("t1-mujoco-walk-hallway", "booster-t1@4.0.22")):
             config = json.loads((ROOT / f"qualification/configs/{combo_id}.json").read_text(encoding="utf-8"))
             trial = config["trial"]
             self.assertEqual(trial["robot"], robot)
@@ -128,9 +128,9 @@ class QualificationMatrixTests(unittest.TestCase):
         )
         g1 = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
         expected_robots = {
-            "unitree-g1": "unitree-g1@5.0.17",
+            "unitree-g1": "unitree-g1@5.0.18",
             "unitree-go1": "unitree-go1@4.0.27",
-            "booster-t1": "booster-t1@4.0.20",
+            "booster-t1": "booster-t1@4.0.22",
         }
         expected_scenarios = {
             "walk-corner-left": ("walk-corner-left@0.3.0", {"id": "hallway-corner", "version": "0.3.0"}, 27, {"velocity_command": [0.5, 0, 0]}),
@@ -251,7 +251,7 @@ class QualificationMatrixTests(unittest.TestCase):
     def test_g1_config_is_the_customer_template_config_without_a_trial_name(self) -> None:
         # The G1 slice runs the same trial as verification-report-template's verify.json
         # (verification-report-template#46), which leaves the trial name to the verifier.
-        # livingproof 17.8.0 ships newer G1, MuJoCo and evaluator versions than the
+        # livingproof 17.8.3 ships newer G1, MuJoCo and evaluator versions than the
         # template's config names, so only those exact versions differ from it.
         config = json.loads((ROOT / "qualification/configs/g1-mujoco-walk-hallway.json").read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
@@ -260,14 +260,14 @@ class QualificationMatrixTests(unittest.TestCase):
             {
                 "format": "livingproof-verifier-config/2.0.0",
                 "trial": {
-                    "robot": "unitree-g1@5.0.17",
+                    "robot": "unitree-g1@5.0.18",
                     "sim": "mujoco@9.3.14",
                     "configuration": "playground",
                     "scenario": "walk-hallway@0.2.0",
                     "world": {"id": "hallway-open", "version": "0.2.0"},
                 },
                 "evaluators": [
-                    {"package": "livingproof-evaluator-run", "version": "3.1.26"},
+                    {"package": "livingproof-evaluator-run", "version": "3.1.27"},
                     {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
                 ],
             },
