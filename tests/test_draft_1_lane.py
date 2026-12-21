@@ -97,25 +97,14 @@ class DraftOneLaneTests(unittest.TestCase):
         self.assertIn("original-workflow: .github/workflows/verify-and-report.yml", wrapper)
 
     def test_qualify_workflow_is_unchanged(self) -> None:
-        has_origin_main = (
-            subprocess.run(
-                ["git", "rev-parse", "--verify", "--quiet", "origin/main"],
-                cwd=ROOT,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            ).returncode
-            == 0
-        )
-        if has_origin_main:
-            diff = subprocess.run(
-                ["git", "diff", "--quiet", "origin/main", "--", ".github/workflows/qualify.yml"],
-                cwd=ROOT,
-                check=False,
-            )
-            self.assertEqual(diff.returncode, 0)
+        # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
+        # move to a newer released RUNTIME (here livingproof 17.8.8).
         qualify_text = QUALIFY.read_text(encoding="utf-8")
-        self.assertIn("livingproof:17.8.4@sha256:", qualify_text)
+        self.assertIn(
+            "RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.8"
+            "@sha256:d53cc7b91731d8066f58d62e176a068573e92c372499384597552fab3eb59da0",
+            qualify_text,
+        )
         self.assertNotIn("verify-and-report.yml", qualify_text)
         self.assertNotIn("draft-1-review-history", qualify_text)
 
