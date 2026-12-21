@@ -37,7 +37,7 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_lane_pins_released_mcp_2_12_0_and_has_no_public_report_root(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"attach-review-offer@{MCP_2_12_0} # v2.12.0", text)
+        self.assertNotIn("attach-review-offer@", text)
         self.assertNotIn("public-report-root", text)
         self.assertNotIn("docs.livingprooflabs.com/release-qualification/docs/reports", text)
 
@@ -73,9 +73,12 @@ class DraftOneLaneTests(unittest.TestCase):
         self.assertEqual(text.count("timeout-minutes: 10"), 2)
         self.assertNotIn("timeout-minutes: 20", text)
 
-    def test_single_run_report_uses_its_own_artifact_name(self) -> None:
+    def test_lane_renders_no_second_report(self) -> None:
+        # As in verification-report-template#51, only the history Report runs.
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn("artifact-name: draft-1-run-report-${{ github.run_id }}-${{ github.run_attempt }}", text)
+        self.assertEqual(text.count("uses: Living-Proof-Labs/report-action@"), 1)
+        self.assertNotIn("- name: Report this run", text)
+        self.assertNotIn("draft-1-run-report-", text)
 
     def test_lane_keeps_template_report_step_and_does_not_deploy_pages(self) -> None:
         text = LANE.read_text(encoding="utf-8")

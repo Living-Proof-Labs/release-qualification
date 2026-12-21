@@ -21,12 +21,11 @@ which ships \`livingproof-evaluator-mcp\` 2.13.2, with no package overrides.
   (\`Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@1726cc769a6440f9251cfd7bbae76678b4fb6894\`,
   v2.13.2), run inside the released image, loads the default-branch history,
   overlays accepted review revisions and attaches the AI Agent
-  offer to every run in the history with relative \`run/<run id>/\` links. A
-  second Report renders this run alone, and \`attach-review-offer\` v2.12.0
-  (\`e06a4ae8da7690c84d19a524cb3d49e51f7b0916\`) attaches the relative offer to
-  it with \`image: ${{ env.RUNTIME }}\`, no \`public-report-root\`, and
-  \`submission-workflow\` derived from the repository. A final step fails the
-  run if any offer is not a relative link or names a hardcoded report root.
+  offer to every run in the history with relative \`run/<run id>/\` links,
+  with \`submission-workflow\` derived from the repository and no
+  \`public-report-root\`. As in verification-report-template#51, there is no
+  second Report. A final step fails the run if any offer is not a relative
+  link or names a hardcoded report root.
 - [\`.github/livingproof/verify.json\`](../.github/livingproof/verify.json): the
   template's G1 MuJoCo walk-hallway config, with the package versions that
   \`livingproof\` 17.8.8 ships (\`unitree-g1\` 5.2.1, \`mujoco\` 9.3.14,
@@ -55,10 +54,8 @@ run. \`prepare-review-history\` handles multi-run history, attaches offers, and 
 
 This repository deploys only its released manual through \`pages.yml\`, and
 \`tools/check.py\` forbids Pages deployment outside it. The lane therefore keeps
-the review-ready history and single-run review report as workflow artifacts
-instead of deploying them:
-\`draft-1-review-history-<run>-<attempt>\` and
-\`draft-1-run-review-report-<run>-<attempt>\`. Download and serve one locally to
+the review-ready history as a workflow artifact instead of deploying it:
+\`draft-1-review-history-<run>-<attempt>\`. Download and serve it locally to
 inspect the AI Agent offer and the resolved run URL.
 
 After a successful \`submit-review\` dispatch on the default branch,
