@@ -7,31 +7,34 @@ verification-report-template will ship for MCP human review
 ([release-qualification#42](https://github.com/Living-Proof-Labs/release-qualification/issues/42)):
 relative report paths, with no hardcoded public report root. It matches
 [verification-report-template#51](https://github.com/Living-Proof-Labs/verification-report-template/pull/51)
-and runs on the released \`livingproof\` 17.8.15 image
-(\`ghcr.io/living-proof-labs/livingproof:17.8.15@sha256:fd22efbe3c8fa9771653be292739494cc1f8ebbf2a57a08f508250372655c745\`),
-which ships \`livingproof-evaluator-mcp\` 2.14.1, with no package overrides.
-\`qualify.yml\` qualifies the same 17.8.15 image.
+and runs on the released `livingproof` 17.8.16 image
+(`ghcr.io/living-proof-labs/livingproof:17.8.16@sha256:b2f983cd585389f71409dee85a41fa3f592501438ea1f3bf22b2ffeba6c4c6fd`),
+which ships `livingproof-evaluator-mcp` 2.14.2 and
+`livingproof-results-github-actions` 4.8.0, with no package overrides.
+`qualify.yml` qualifies the same 17.8.16 image.
 
 ## Files
 
-- [\`.github/workflows/verify-and-report.yml\`](../.github/workflows/verify-and-report.yml):
-  a copy of the template's \`verify-and-report.yml\` plus the review offer.
-  Verify, Save results and Report (history, \`limit: 20\`) are the template
-  steps. Then the released \`prepare-review-history\` Action
-  (\`Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@f991150188a12f80a62f467e4a1edb5e62bc5e08\`,
-  v2.14.1), run inside the released image, loads the default-branch history,
-  merges this run's just-saved Results passed as \`current-results\`
-  (\`${{ runner.temp }}/livingproof-results\`, where Verify saves them),
+- [`.github/workflows/verify-and-report.yml`](../.github/workflows/verify-and-report.yml):
+  a copy of the template's `verify-and-report.yml` plus the review offer.
+  Verify, Save results (`livingproof-results-github-actions` `v4.8.1`), and
+  Report (history, `limit: 20`) are the template steps. Then the released
+  `prepare-review-history` Action
+  (`Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@de6298cce97e6601e2c967430a1392938d21a56e`,
+  v2.14.2), run inside the released image (delegating generic history
+  preparation to `livingproof-results-github-actions`), loads the default-branch
+  history, merges this run's just-saved Results passed as `current-results`
+  (`${{ runner.temp }}/livingproof-results`, where Verify saves them),
   overlays accepted review revisions and attaches the AI Agent
-  offer to every run in the history with relative \`run/<run id>/\` links,
-  with \`submission-workflow\` derived from the repository and no
-  \`public-report-root\`. As in verification-report-template#51, there is no
+  offer to every run in the history with relative `run/<run id>/` links,
+  with `submission-workflow` derived from the repository and no
+  `public-report-root`. As in verification-report-template#51, there is no
   second Report. A final step fails the run if any offer is not a relative
   link or names a hardcoded report root.
-- [\`.github/livingproof/verify.json\`](../.github/livingproof/verify.json): the
+- [`.github/livingproof/verify.json`](../.github/livingproof/verify.json): the
   template's G1 MuJoCo walk-hallway config, with the package versions that
-  \`livingproof\` 17.8.15 ships (\`unitree-g1\` 5.3.1, \`mujoco\` 9.3.21,
-  \`livingproof-evaluator-run\` 3.2.1, \`livingproof-evaluator-scenario\` 2.6.1).
+  `livingproof` 17.8.16 ships (`unitree-g1` 5.3.1, `mujoco` 9.3.21,
+  `livingproof-evaluator-run` 3.2.1, `livingproof-evaluator-scenario` 2.6.1).
 - [\`.github/workflows/submit-review.yml\`](../.github/workflows/submit-review.yml):
   the shared receiver. It looks up which workflow saved the reviewed run's
   revision-1 Results. Runs saved by \`verify-and-report.yml\` go to the released
