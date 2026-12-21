@@ -15,22 +15,23 @@ TEMPLATE_WRAPPER = ROOT / "qualification/draft-1/submit-review.yml"
 CONFIG = ROOT / ".github/livingproof/verify.json"
 QUALIFY = ROOT / ".github/workflows/qualify.yml"
 
-RUNTIME_17_8_8 = (
-    "ghcr.io/living-proof-labs/livingproof:17.8.8"
-    "@sha256:d53cc7b91731d8066f58d62e176a068573e92c372499384597552fab3eb59da0"
+RUNTIME_17_8_15 = (
+    "ghcr.io/living-proof-labs/livingproof:17.8.15"
+    "@sha256:fd22efbe3c8fa9771653be292739494cc1f8ebbf2a57a08f508250372655c745"
 )
 MCP_2_12_0 = "e06a4ae8da7690c84d19a524cb3d49e51f7b0916"
-PREPARE_REVIEW_HISTORY_2_13_2 = (
+PREPARE_REVIEW_HISTORY_2_14_1 = (
     "Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history"
-    "@1726cc769a6440f9251cfd7bbae76678b4fb6894 # v2.13.2"
+    "@f991150188a12f80a62f467e4a1edb5e62bc5e08 # v2.14.1"
 )
 
 
 class DraftOneLaneTests(unittest.TestCase):
-    def test_lane_uses_released_17_8_8_without_package_overrides(self) -> None:
+    def test_lane_uses_released_17_8_15_without_package_overrides(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"RUNTIME: {RUNTIME_17_8_8}", text)
+        self.assertIn(f"RUNTIME: {RUNTIME_17_8_15}", text)
         self.assertNotIn("livingproof:17.8.6", text)
+        self.assertNotIn("livingproof:17.8.8", text)
         for override in ("packages:", "verifier-version:", "reporter-version:", "results-version:"):
             self.assertNotIn(override, text)
         self.assertNotIn("livingproof install", text)
@@ -43,12 +44,12 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_both_jobs_prepare_history_with_released_prepare_review_history(self) -> None:
         # verification-report-template#51 prepares the review-ready history with
-        # prepare-review-history@v2.13.2 in both jobs instead of inline scripts.
+        # prepare-review-history@v2.14.1 in both jobs instead of inline scripts.
         text = LANE.read_text(encoding="utf-8")
         verify = text.split("  verify-and-report:\n", 1)[1].split("  republish-reviewed-history:\n", 1)[0]
         republish = text.split("  republish-reviewed-history:\n", 1)[1]
         for job in (verify, republish):
-            self.assertEqual(job.count(f"uses: {PREPARE_REVIEW_HISTORY_2_13_2}"), 1)
+            self.assertEqual(job.count(f"uses: {PREPARE_REVIEW_HISTORY_2_14_1}"), 1)
             self.assertIn("output: ${{ runner.temp }}/draft-1-review-history", job)
             self.assertIn("image: ${{ env.RUNTIME }}", job)
             self.assertIn(
@@ -60,13 +61,18 @@ class DraftOneLaneTests(unittest.TestCase):
             self.assertNotIn("python -m livingproof_evaluator_mcp.review_history", job)
             self.assertNotIn("draft_1_history.sh", job)
             self.assertNotIn("docker run", job)
-        # Only the pull request may fall back to this run's Results.
+        # verify-and-report merges this run's just-saved Results into the
+        # completed default-branch history through current-results, which
+        # supersedes fallback-results (livingproof-evaluator-mcp v2.14.1).
         self.assertIn(
-            "fallback-results: ${{ github.event_name == 'pull_request' && "
-            "format('{0}/livingproof-results', runner.temp) || '' }}",
+            "current-results: ${{ runner.temp }}/livingproof-results",
             verify,
         )
-        self.assertNotIn("fallback-results", republish)
+        self.assertNotIn("fallback-results:", verify)
+        # Republishing after a review passes neither, so a missing
+        # default-branch history still fails loudly.
+        self.assertNotIn("fallback-results:", republish)
+        self.assertNotIn("current-results:", republish)
 
     def test_lane_jobs_time_out_after_10_minutes(self) -> None:
         text = LANE.read_text(encoding="utf-8")
@@ -95,13 +101,13 @@ class DraftOneLaneTests(unittest.TestCase):
     def test_lane_config_matches_template_shape_with_shipped_versions(self) -> None:
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
-        self.assertEqual(config["trial"]["robot"], "unitree-g1@5.2.1")
-        self.assertEqual(config["trial"]["sim"], "mujoco@9.3.14")
+        self.assertEqual(config["trial"]["robot"], "unitree-g1@5.3.1")
+        self.assertEqual(config["trial"]["sim"], "mujoco@9.3.21")
         self.assertEqual(config["trial"]["scenario"], "walk-hallway@0.2.0")
         self.assertEqual(config["trial"]["world"], {"id": "hallway-open", "version": "0.2.0"})
         self.assertEqual(
             [(e["package"], e["version"]) for e in config["evaluators"]],
-            [("livingproof-evaluator-run", "3.1.29"), ("livingproof-evaluator-scenario", "2.5.4")],
+            [("livingproof-evaluator-run", "3.2.1"), ("livingproof-evaluator-scenario", "2.6.1")],
         )
 
     def test_receiver_routes_draft_1_runs_to_relative_intake_and_keeps_qualify_inputs(self) -> None:
@@ -136,11 +142,11 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_qualify_workflow_is_unchanged(self) -> None:
         # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
-        # move to a newer released RUNTIME (here livingproof 17.8.8).
+        # move to a newer released RUNTIME (here livingproof 17.8.15).
         qualify_text = QUALIFY.read_text(encoding="utf-8")
         self.assertIn(
-            "RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.8"
-            "@sha256:d53cc7b91731d8066f58d62e176a068573e92c372499384597552fab3eb59da0",
+            "RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.15"
+            "@sha256:fd22efbe3c8fa9771653be292739494cc1f8ebbf2a57a08f508250372655c745",
             qualify_text,
         )
         self.assertNotIn("verify-and-report.yml", qualify_text)

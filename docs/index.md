@@ -35,7 +35,7 @@ decides.
    removed when the pull request closes.
 5. **Draft 1 lane (`Verify and report` workflow):** Qualifies the customer
    template's proposed MCP review offer and `submit-review` with relative
-   paths on released `livingproof` 17.8.8 with `prepare-review-history` v2.13.2; see
+   paths on released `livingproof` 17.8.15 with `prepare-review-history` v2.14.1; see
    [Draft 1 qualification lane](draft-1-qualification.md).
 6. **Published manual (`Release` and `Publish manual` workflows):** Each
    release on `main` publishes its manual to
