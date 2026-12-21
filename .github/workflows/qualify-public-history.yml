@@ -22,8 +22,8 @@ permissions:
 
 env:
   # The released tools under qualification; keep in step with tools/manual/requirements.in.
-  RESULTS_VERSION: '4.9.1'
-  RESULTS_GITHUB_ACTIONS_VERSION: '4.7.1'
+  RESULTS_VERSION: '4.10.4'
+  RESULTS_GITHUB_ACTIONS_VERSION: '4.8.0'
   REPORTER_VERSION: '5.14.0'
 
 concurrency:

@@ -11,7 +11,7 @@ Internal hook, pinned. Public callers only get the CLI, which cannot take
 synthetic metadata. This script therefore imports
 livingproof_results_github_actions.adapter.load_workflow_artifact, an internal
 function, to inject json_fetcher and zip_fetcher. It is pinned to
-livingproof-results-github-actions 4.7.1 (the pin in
+livingproof-results-github-actions 4.8.0 (the pin in
 .github/workflows/qualify-public-history.yml and tools/manual/requirements.in),
 and require_adapter() fails loudly, before anything runs, if the installed version
 or the function's signature drifts. Update the pin and this check together.
@@ -26,11 +26,11 @@ from zipfile import ZipFile
 
 from public_history import call, fixture
 
-ADAPTER_VERSION = "4.7.1"
+ADAPTER_VERSION = "4.8.0"
 ADAPTER_PARAMETERS = (
     "owner", "repo", "workflow", "output_dir", "token",
     "name_prefix", "limit", "include_pull_requests", "include_workflow_dispatch",
-    "json_fetcher", "zip_fetcher",
+    "json_fetcher", "zip_fetcher", "notify_legacy",
 )
 
 OWNER = "Living-Proof-Labs"
