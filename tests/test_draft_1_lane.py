@@ -15,9 +15,9 @@ TEMPLATE_WRAPPER = ROOT / "qualification/draft-1/submit-review.yml"
 CONFIG = ROOT / ".github/livingproof/verify.json"
 QUALIFY = ROOT / ".github/workflows/qualify.yml"
 
-RUNTIME_17_8_16 = (
-    "ghcr.io/living-proof-labs/livingproof:17.8.16"
-    "@sha256:b2f983cd585389f71409dee85a41fa3f592501438ea1f3bf22b2ffeba6c4c6fd"
+RUNTIME_17_8_17 = (
+    "ghcr.io/living-proof-labs/livingproof:17.8.17"
+    "@sha256:94335e243e7584410e61dfca88819431a9eec474db90c2cfc0c6320d800b0d27"
 )
 MCP_2_12_0 = "e06a4ae8da7690c84d19a524cb3d49e51f7b0916"
 RESULTS_GITHUB_ACTIONS_4_8_1 = (
@@ -31,10 +31,10 @@ PREPARE_REVIEW_HISTORY_2_14_2 = (
 
 
 class DraftOneLaneTests(unittest.TestCase):
-    def test_lane_uses_released_17_8_16_without_package_overrides(self) -> None:
+    def test_lane_uses_released_17_8_17_without_package_overrides(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"RUNTIME: {RUNTIME_17_8_16}", text)
-        for old_tag in ("livingproof:17.8.6", "livingproof:17.8.8", "livingproof:17.8.15"):
+        self.assertIn(f"RUNTIME: {RUNTIME_17_8_17}", text)
+        for old_tag in ("livingproof:17.8.6", "livingproof:17.8.8", "livingproof:17.8.15", "livingproof:17.8.16"):
             self.assertNotIn(old_tag, text)
         for override in ("packages:", "verifier-version:", "reporter-version:", "results-version:"):
             self.assertNotIn(override, text)
@@ -148,10 +148,10 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_qualify_workflow_is_unchanged(self) -> None:
         # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
-        # move to a newer released RUNTIME (here livingproof 17.8.16).
+        # move to a newer released RUNTIME (here livingproof 17.8.17).
         qualify_text = QUALIFY.read_text(encoding="utf-8")
         self.assertIn(
-            f"RUNTIME: {RUNTIME_17_8_16}",
+            f"RUNTIME: {RUNTIME_17_8_17}",
             qualify_text,
         )
         self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_1}", qualify_text)

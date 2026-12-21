@@ -35,9 +35,9 @@ livingproof-evaluator-mcp==2.11.2 \
     --hash=sha256:9b495e0e01f6ecbf98d1c598e89b2921584f8c98ca042822e4dab686a633980e \
     --hash=sha256:f08757e5b001ada41c3a69e6b197604f4f94b40910be0dde10d64a5d8048e807
     # via -r tools/manual/requirements.in
-livingproof-reporter==5.12.1 \
-    --hash=sha256:5247b2504802ac1702a75efb57fa2bdc537f3c2056903396d84ae8e65c376f10 \
-    --hash=sha256:c93a148e7b4fec77da788635cb43f31ff6d301d50a01f2e2e2d152d7c66d63e7
+livingproof-reporter==5.14.0 \
+    --hash=sha256:1676d973828d1d0300d5458682f645618f7752f3c565ac334a29691fd9804ff6 \
+    --hash=sha256:e81775a20a0a0eb30f26113a38cd74e97ea28745d841da1462ea23fcf2b381a8
     # via -r tools/manual/requirements.in
 livingproof-results==4.9.1 \
     --hash=sha256:750dbe53f415efed7ba5f8701f80d8dabb8078f19f731f24fb9f307fb6a66216 \

@@ -7,11 +7,11 @@ verification-report-template will ship for MCP human review
 ([release-qualification#42](https://github.com/Living-Proof-Labs/release-qualification/issues/42)):
 relative report paths, with no hardcoded public report root. It matches
 [verification-report-template#51](https://github.com/Living-Proof-Labs/verification-report-template/pull/51)
-and runs on the released `livingproof` 17.8.16 image
-(`ghcr.io/living-proof-labs/livingproof:17.8.16@sha256:b2f983cd585389f71409dee85a41fa3f592501438ea1f3bf22b2ffeba6c4c6fd`),
-which ships `livingproof-evaluator-mcp` 2.14.2 and
+and runs on the released `livingproof` 17.8.17 image
+(`ghcr.io/living-proof-labs/livingproof:17.8.17@sha256:94335e243e7584410e61dfca88819431a9eec474db90c2cfc0c6320d800b0d27`),
+which ships `livingproof-reporter` 5.14.0, `livingproof-evaluator-mcp` 2.14.3, `livingproof-verifier` 20.18.1, and
 `livingproof-results-github-actions` 4.8.0, with no package overrides.
-`qualify.yml` qualifies the same 17.8.16 image.
+`qualify.yml` qualifies the same 17.8.17 image.
 
 ## Files
 
@@ -33,7 +33,7 @@ which ships `livingproof-evaluator-mcp` 2.14.2 and
   link or names a hardcoded report root.
 - [`.github/livingproof/verify.json`](../.github/livingproof/verify.json): the
   template's G1 MuJoCo walk-hallway config, with the package versions that
-  `livingproof` 17.8.16 ships (`unitree-g1` 5.3.1, `mujoco` 9.3.21,
+  `livingproof` 17.8.17 ships (`unitree-g1` 5.3.1, `mujoco` 9.3.21,
   `livingproof-evaluator-run` 3.2.1, `livingproof-evaluator-scenario` 2.6.1).
 - [\`.github/workflows/submit-review.yml\`](../.github/workflows/submit-review.yml):
   the shared receiver. It looks up which workflow saved the reviewed run's
