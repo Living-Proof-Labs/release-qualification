@@ -30,8 +30,8 @@ which ships \`livingproof-evaluator-mcp\` 2.14.1, with no package overrides.
   link or names a hardcoded report root.
 - [\`.github/livingproof/verify.json\`](../.github/livingproof/verify.json): the
   template's G1 MuJoCo walk-hallway config, with the package versions that
-  \`livingproof\` 17.8.8 ships (\`unitree-g1\` 5.2.1, \`mujoco\` 9.3.14,
-  \`livingproof-evaluator-run\` 3.1.29, \`livingproof-evaluator-scenario\` 2.5.4).
+  \`livingproof\` 17.8.15 ships (\`unitree-g1\` 5.3.1, \`mujoco\` 9.3.21,
+  \`livingproof-evaluator-run\` 3.2.1, \`livingproof-evaluator-scenario\` 2.6.1).
 - [\`.github/workflows/submit-review.yml\`](../.github/workflows/submit-review.yml):
   the shared receiver. It looks up which workflow saved the reviewed run's
   revision-1 Results. Runs saved by \`verify-and-report.yml\` go to the released

@@ -101,13 +101,13 @@ class DraftOneLaneTests(unittest.TestCase):
     def test_lane_config_matches_template_shape_with_shipped_versions(self) -> None:
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
-        self.assertEqual(config["trial"]["robot"], "unitree-g1@5.2.1")
-        self.assertEqual(config["trial"]["sim"], "mujoco@9.3.14")
+        self.assertEqual(config["trial"]["robot"], "unitree-g1@5.3.1")
+        self.assertEqual(config["trial"]["sim"], "mujoco@9.3.21")
         self.assertEqual(config["trial"]["scenario"], "walk-hallway@0.2.0")
         self.assertEqual(config["trial"]["world"], {"id": "hallway-open", "version": "0.2.0"})
         self.assertEqual(
             [(e["package"], e["version"]) for e in config["evaluators"]],
-            [("livingproof-evaluator-run", "3.1.29"), ("livingproof-evaluator-scenario", "2.5.4")],
+            [("livingproof-evaluator-run", "3.2.1"), ("livingproof-evaluator-scenario", "2.6.1")],
         )
 
     def test_receiver_routes_draft_1_runs_to_relative_intake_and_keeps_qualify_inputs(self) -> None:
