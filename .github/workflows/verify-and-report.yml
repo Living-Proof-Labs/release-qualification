@@ -5,7 +5,7 @@ name: Verify and report
 # copy of the template's verify-and-report.yml with the proposed MCP review
 # offer, matching verification-report-template#51: report-action renders the
 # template history, the released prepare-review-history Action
-# (livingproof-evaluator-mcp 2.13.2, run inside the released image) loads the
+# (livingproof-evaluator-mcp 2.14.1, run inside the released image) loads the
 # default-branch history, overlays accepted review revisions and attaches the
 # AI Agent offer to every run with relative run/<run id>/ links. No public
 # report root is hardcoded anywhere in the lane.
@@ -41,9 +41,10 @@ permissions:
   actions: read
 
 env:
-  # The released livingproof 17.8.8 image, which ships livingproof-evaluator-mcp
-  # 2.13.2 (prepare-review-history, relative report paths). No package overrides.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.8@sha256:d53cc7b91731d8066f58d62e176a068573e92c372499384597552fab3eb59da0
+  # The released livingproof 17.8.15 image, which ships livingproof-evaluator-mcp
+  # 2.14.1 (prepare-review-history with current-results, relative report paths).
+  # No package overrides.
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.15@sha256:fd22efbe3c8fa9771653be292739494cc1f8ebbf2a57a08f508250372655c745
 
 jobs:
   verify-and-report:
@@ -95,14 +96,16 @@ jobs:
       # The released prepare-review-history Action (same pin as
       # verification-report-template#51) loads this workflow's default-branch
       # livingproof-results-* history, overlays accepted review revisions and
-      # attaches relative offers. This run's Results are used only on a pull
-      # request, before the lane has saved default-branch history.
+      # attaches relative offers. current-results merges this run's just-saved
+      # Results into the completed default-branch history (which cannot list
+      # this run yet while the workflow is in progress), and is used alone when
+      # no default-branch history exists yet, so it supersedes the older fallback input.
       - name: Prepare the review-ready history
         id: history
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@1726cc769a6440f9251cfd7bbae76678b4fb6894 # v2.13.2
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@f991150188a12f80a62f467e4a1edb5e62bc5e08 # v2.14.1
         with:
           output: ${{ runner.temp }}/draft-1-review-history
-          fallback-results: ${{ github.event_name == 'pull_request' && format('{0}/livingproof-results', runner.temp) || '' }}
+          current-results: ${{ runner.temp }}/livingproof-results
           submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml
           original-workflow: .github/workflows/verify-and-report.yml
           site-prefix: livingproof-report-site-
@@ -181,7 +184,7 @@ jobs:
       # missing default-branch history fails instead of publishing only one run.
       - name: Prepare the review-ready history
         id: history
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@1726cc769a6440f9251cfd7bbae76678b4fb6894 # v2.13.2
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@f991150188a12f80a62f467e4a1edb5e62bc5e08 # v2.14.1
         with:
           output: ${{ runner.temp }}/draft-1-review-history
           submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml

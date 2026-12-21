@@ -7,10 +7,10 @@ verification-report-template will ship for MCP human review
 ([release-qualification#42](https://github.com/Living-Proof-Labs/release-qualification/issues/42)):
 relative report paths, with no hardcoded public report root. It matches
 [verification-report-template#51](https://github.com/Living-Proof-Labs/verification-report-template/pull/51)
-and runs on the released \`livingproof\` 17.8.8 image
-(\`ghcr.io/living-proof-labs/livingproof:17.8.8@sha256:d53cc7b91731d8066f58d62e176a068573e92c372499384597552fab3eb59da0\`),
-which ships \`livingproof-evaluator-mcp\` 2.13.2, with no package overrides.
-\`qualify.yml\` qualifies the same 17.8.8 image.
+and runs on the released \`livingproof\` 17.8.15 image
+(\`ghcr.io/living-proof-labs/livingproof:17.8.15@sha256:fd22efbe3c8fa9771653be292739494cc1f8ebbf2a57a08f508250372655c745\`),
+which ships \`livingproof-evaluator-mcp\` 2.14.1, with no package overrides.
+\`qualify.yml\` qualifies the same 17.8.15 image.
 
 ## Files
 
@@ -18,8 +18,10 @@ which ships \`livingproof-evaluator-mcp\` 2.13.2, with no package overrides.
   a copy of the template's \`verify-and-report.yml\` plus the review offer.
   Verify, Save results and Report (history, \`limit: 20\`) are the template
   steps. Then the released \`prepare-review-history\` Action
-  (\`Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@1726cc769a6440f9251cfd7bbae76678b4fb6894\`,
-  v2.13.2), run inside the released image, loads the default-branch history,
+  (\`Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@f991150188a12f80a62f467e4a1edb5e62bc5e08\`,
+  v2.14.1), run inside the released image, loads the default-branch history,
+  merges this run's just-saved Results passed as \`current-results\`
+  (\`${{ runner.temp }}/livingproof-results\`, where Verify saves them),
   overlays accepted review revisions and attaches the AI Agent
   offer to every run in the history with relative \`run/<run id>/\` links,
   with \`submission-workflow\` derived from the repository and no
