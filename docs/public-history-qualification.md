@@ -23,7 +23,7 @@ membership. Pull request runs stay out by default.
 [`tools/workflow_history.py`](../tools/workflow_history.py) exercises the
 released Results GitHub Actions loader (`livingproof-results-github-actions`
 `4.7.1`, with `livingproof-results` `4.9.1` and `livingproof-reporter`
-`5.12.1`) with the workflow filename and Results prefix that Report Action
+`5.14.0`) with the workflow filename and Results prefix that Report Action
 infers for the template, `verify-and-report.yml` and
 `livingproof-results-`. All fixtures use the standard artifact names. Two main
 mock runs (A and D) model publish opt-in, C models a main save without

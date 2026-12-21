@@ -357,7 +357,7 @@
       "robot": "unitree-g1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.5 with livingproof-sim-gazebo 2.6.3."
+      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.17 with livingproof-sim-gazebo 2.7.4."
     },
     {
       "robot": "unitree-g1",
@@ -381,13 +381,13 @@
       "robot": "unitree-go1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.5 with livingproof-sim-gazebo 2.6.3."
+      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.17 with livingproof-sim-gazebo 2.7.4."
     },
     {
       "robot": "booster-t1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.5 with livingproof-sim-gazebo 2.6.3."
+      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.8.17 with livingproof-sim-gazebo 2.7.4."
     }
   ]
 }

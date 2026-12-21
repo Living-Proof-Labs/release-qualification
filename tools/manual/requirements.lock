@@ -35,9 +35,9 @@ livingproof-evaluator-mcp==2.11.2 \
     --hash=sha256:9b495e0e01f6ecbf98d1c598e89b2921584f8c98ca042822e4dab686a633980e \
     --hash=sha256:f08757e5b001ada41c3a69e6b197604f4f94b40910be0dde10d64a5d8048e807
     # via -r tools/manual/requirements.in
-livingproof-reporter==5.12.1 \
-    --hash=sha256:5247b2504802ac1702a75efb57fa2bdc537f3c2056903396d84ae8e65c376f10 \
-    --hash=sha256:c93a148e7b4fec77da788635cb43f31ff6d301d50a01f2e2e2d152d7c66d63e7
+livingproof-reporter==5.14.0 \
+    --hash=sha256:1676d973828d1d0300d5458682f645618f7752f3c565ac334a29691fd9804ff6 \
+    --hash=sha256:e81775a20a0a0eb30f26113a38cd74e97ea28745d841da1462ea23fcf2b381a8
     # via -r tools/manual/requirements.in
 livingproof-results==4.9.1 \
     --hash=sha256:750dbe53f415efed7ba5f8701f80d8dabb8078f19f731f24fb9f307fb6a66216 \
@@ -520,10 +520,6 @@ tomli==2.5.0 \
     --hash=sha256:f79203b3965b4000e91808aaa7c040206093f2b8bf86f455982f2274c9ccf442 \
     --hash=sha256:fd4dc129784e0c5335bd4e61dfcc4487499a013419e655cf2da1d091b7e0efdc
     # via zensical
-typing-extensions==4.16.0 \
-    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
-    --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
-    # via referencing
 zensical==0.1.5 \
     --hash=sha256:0b4e8a95f07e97bc15a8a869027f0fb493f7f8cb4f40737bd619ffe30f0226c2 \
     --hash=sha256:1645373b53c423519b24832c4b7d1bdbdc91c8cb2382b985d3f385f3adad2e8a \
