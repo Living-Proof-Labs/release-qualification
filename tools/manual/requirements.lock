@@ -31,25 +31,25 @@ jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
     # via jsonschema
-livingproof-evaluator-mcp==2.11.2 \
-    --hash=sha256:9b495e0e01f6ecbf98d1c598e89b2921584f8c98ca042822e4dab686a633980e \
-    --hash=sha256:f08757e5b001ada41c3a69e6b197604f4f94b40910be0dde10d64a5d8048e807
+livingproof-evaluator-mcp==2.14.3 \
+    --hash=sha256:86b12d214b38596de68f7d34f9a6741a1fe4e6f3c10fcda680f12652b891e2bd \
+    --hash=sha256:e26164fa95bff5060c2b053096b88b2f13e153adeff44b4a6fc84dd9d9f8d29e
     # via -r tools/manual/requirements.in
 livingproof-reporter==5.14.0 \
     --hash=sha256:1676d973828d1d0300d5458682f645618f7752f3c565ac334a29691fd9804ff6 \
     --hash=sha256:e81775a20a0a0eb30f26113a38cd74e97ea28745d841da1462ea23fcf2b381a8
     # via -r tools/manual/requirements.in
-livingproof-results==4.9.1 \
-    --hash=sha256:750dbe53f415efed7ba5f8701f80d8dabb8078f19f731f24fb9f307fb6a66216 \
-    --hash=sha256:89b783c8e8047e0f554f48ff24db1649c774d6dc54f3926bd3d83b1dee6afb63
+livingproof-results==4.10.4 \
+    --hash=sha256:882b6beb4948479944a2129314824e8d4b3a75dc7c9c082030edcfac0d1b5c2a \
+    --hash=sha256:f5e42b173dfc3d79033db8ec6d25146732a024dcff33e40d5036ea86a92ca5b9
     # via
     #   -r tools/manual/requirements.in
     #   livingproof-evaluator-mcp
     #   livingproof-reporter
     #   livingproof-results-github-actions
-livingproof-results-github-actions==4.7.1 \
-    --hash=sha256:4daae02097bb5d5c772495bfbf10887bb3451d0fa6f45b311f3d1e020ec9a317 \
-    --hash=sha256:bfd278843c92f004b318c73fe372b7ac1be148b150bada957664c4d7a34eda53
+livingproof-results-github-actions==4.8.0 \
+    --hash=sha256:51027495ccf429413319e66d45adc48d1a0b208ee84ff6a547a90da664173e1a \
+    --hash=sha256:f3bcb7f58a846b640a19a23d45a365d76d7aa8004894ebd1d89ca9ace4883928
     # via -r tools/manual/requirements.in
 markdown==3.11.4 \
     --hash=sha256:2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075 \
