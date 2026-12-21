@@ -15,17 +15,22 @@ TEMPLATE_WRAPPER = ROOT / "qualification/draft-1/submit-review.yml"
 CONFIG = ROOT / ".github/livingproof/verify.json"
 QUALIFY = ROOT / ".github/workflows/qualify.yml"
 
-RUNTIME_17_8_6 = (
-    "ghcr.io/living-proof-labs/livingproof:17.8.6"
-    "@sha256:e78472aeed534059540c5fcfe9a91586c32ce93e06cba2257ce7428fae352625"
+RUNTIME_17_8_8 = (
+    "ghcr.io/living-proof-labs/livingproof:17.8.8"
+    "@sha256:d53cc7b91731d8066f58d62e176a068573e92c372499384597552fab3eb59da0"
 )
 MCP_2_12_0 = "e06a4ae8da7690c84d19a524cb3d49e51f7b0916"
+PREPARE_REVIEW_HISTORY_2_13_2 = (
+    "Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history"
+    "@1726cc769a6440f9251cfd7bbae76678b4fb6894 # v2.13.2"
+)
 
 
 class DraftOneLaneTests(unittest.TestCase):
-    def test_lane_uses_released_17_8_6_without_package_overrides(self) -> None:
+    def test_lane_uses_released_17_8_8_without_package_overrides(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"RUNTIME: {RUNTIME_17_8_6}", text)
+        self.assertIn(f"RUNTIME: {RUNTIME_17_8_8}", text)
+        self.assertNotIn("livingproof:17.8.6", text)
         for override in ("packages:", "verifier-version:", "reporter-version:", "results-version:"):
             self.assertNotIn(override, text)
         self.assertNotIn("livingproof install", text)
@@ -35,12 +40,42 @@ class DraftOneLaneTests(unittest.TestCase):
         self.assertIn(f"attach-review-offer@{MCP_2_12_0} # v2.12.0", text)
         self.assertNotIn("public-report-root", text)
         self.assertNotIn("docs.livingprooflabs.com/release-qualification/docs/reports", text)
+
+    def test_both_jobs_prepare_history_with_released_prepare_review_history(self) -> None:
+        # verification-report-template#51 prepares the review-ready history with
+        # prepare-review-history@v2.13.2 in both jobs instead of inline scripts.
+        text = LANE.read_text(encoding="utf-8")
+        verify = text.split("  verify-and-report:\n", 1)[1].split("  republish-reviewed-history:\n", 1)[0]
+        republish = text.split("  republish-reviewed-history:\n", 1)[1]
+        for job in (verify, republish):
+            self.assertEqual(job.count(f"uses: {PREPARE_REVIEW_HISTORY_2_13_2}"), 1)
+            self.assertIn("output: ${{ runner.temp }}/draft-1-review-history", job)
+            self.assertIn("image: ${{ env.RUNTIME }}", job)
+            self.assertIn(
+                "submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml",
+                job,
+            )
+            self.assertIn("original-workflow: .github/workflows/verify-and-report.yml", job)
+            self.assertIn("site-prefix: livingproof-report-site-", job)
+            self.assertNotIn("python -m livingproof_evaluator_mcp.review_history", job)
+            self.assertNotIn("draft_1_history.sh", job)
+            self.assertNotIn("docker run", job)
+        # Only the pull request may fall back to this run's Results.
         self.assertIn(
-            "submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml",
-            text,
+            "fallback-results: ${{ github.event_name == 'pull_request' && "
+            "format('{0}/livingproof-results', runner.temp) || '' }}",
+            verify,
         )
-        self.assertIn("python -m livingproof_evaluator_mcp.review_history", text)
-        self.assertNotIn("--public-report-root", text)
+        self.assertNotIn("fallback-results", republish)
+
+    def test_lane_jobs_time_out_after_10_minutes(self) -> None:
+        text = LANE.read_text(encoding="utf-8")
+        self.assertEqual(text.count("timeout-minutes: 10"), 2)
+        self.assertNotIn("timeout-minutes: 20", text)
+
+    def test_single_run_report_uses_its_own_artifact_name(self) -> None:
+        text = LANE.read_text(encoding="utf-8")
+        self.assertIn("artifact-name: draft-1-run-report-${{ github.run_id }}-${{ github.run_attempt }}", text)
 
     def test_lane_keeps_template_report_step_and_does_not_deploy_pages(self) -> None:
         text = LANE.read_text(encoding="utf-8")
@@ -54,7 +89,7 @@ class DraftOneLaneTests(unittest.TestCase):
         self.assertIn("workflows: [Receive a human evaluation]", text)
         self.assertIn("republish-reviewed-history:", text)
 
-    def test_lane_config_matches_template_shape_with_17_8_6_versions(self) -> None:
+    def test_lane_config_matches_template_shape_with_shipped_versions(self) -> None:
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
         self.assertEqual(config["trial"]["robot"], "unitree-g1@5.2.1")

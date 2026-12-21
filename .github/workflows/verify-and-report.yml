@@ -3,18 +3,18 @@ name: Verify and report
 
 # Draft 1 qualification lane for verification-report-template (#42). This is a
 # copy of the template's verify-and-report.yml with the proposed MCP review
-# offer: report-action renders the template history, the released
-# livingproof-evaluator-mcp review_history (run inside the released image)
-# overlays accepted review revisions and attaches the AI Agent offer to every
-# run with relative run/<run id>/ links, and attach-review-offer attaches the
-# same relative offer to a single-run report of this run. No public report root
-# is hardcoded anywhere in the lane.
+# offer, matching verification-report-template#51: report-action renders the
+# template history, the released prepare-review-history Action
+# (livingproof-evaluator-mcp 2.13.2, run inside the released image) loads the
+# default-branch history, overlays accepted review revisions and attaches the
+# AI Agent offer to every run with relative run/<run id>/ links, and
+# attach-review-offer attaches the same relative offer to a single-run report
+# of this run. No public report root is hardcoded anywhere in the lane.
 #
-# attach-review-offer accepts only a single-run report: review_report.build
-# unpacks exactly one run id, so it fails on the multi-run history that
-# report-action renders once the lane has saved a second run. The history
-# therefore gets its offers and revision overlay from review_history, the
-# mechanism release-qualification already uses for its published history.
+# attach-review-offer accepts only a single-run report, so the multi-run
+# history gets its offers and revision overlay from prepare-review-history.
+# The single-run report is uploaded under its own name
+# (draft-1-run-report-<run>-<attempt>), so it cannot collide with Report.
 #
 # This repository publishes only its released manual through pages.yml, so the
 # template's Pages packaging and deployment steps are replaced by retained
@@ -41,9 +41,9 @@ permissions:
   actions: read
 
 env:
-  # The released livingproof 17.8.6 image, which ships livingproof-evaluator-mcp
-  # 2.12.0 (relative report paths, #110). No package overrides.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.6@sha256:e78472aeed534059540c5fcfe9a91586c32ce93e06cba2257ce7428fae352625
+  # The released livingproof 17.8.8 image, which ships livingproof-evaluator-mcp
+  # 2.13.2 (prepare-review-history, relative report paths). No package overrides.
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.8@sha256:d53cc7b91731d8066f58d62e176a068573e92c372499384597552fab3eb59da0
 
 jobs:
   verify-and-report:
@@ -52,7 +52,7 @@ jobs:
       github.event_name != 'workflow_run' &&
       (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -92,35 +92,21 @@ jobs:
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
 
-      - name: Prepare the review-ready history with relative offers
+      # The released prepare-review-history Action (same pin as
+      # verification-report-template#51) loads this workflow's default-branch
+      # livingproof-results-* history, overlays accepted review revisions and
+      # attaches relative offers. This run's Results are used only on a pull
+      # request, before the lane has saved default-branch history.
+      - name: Prepare the review-ready history
         id: history
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Same selection report-action uses for the template history: this
-          # workflow's livingproof-results-* saves on the default branch.
-          results="$RUNNER_TEMP/draft-1-history-results"
-          if ! bash tools/draft_1_history.sh load "$results"; then
-            # Before the lane exists on the default branch (its own pull
-            # request), there is no saved default-branch history yet. Assemble
-            # the history from this run's Results instead.
-            if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then exit 1; fi
-            echo "No default-branch Draft 1 history yet; using this pull request run's Results."
-            results="$RUNNER_TEMP/livingproof-results"
-          fi
-          docker run --rm --user "$(id -u):$(id -g)" --entrypoint "" \
-            -e HOME=/tmp -e GH_TOKEN \
-            -v "$RUNNER_TEMP:$RUNNER_TEMP" \
-            -v "$(command -v gh):/usr/local/bin/gh:ro" \
-            "$RUNTIME" \
-            python -m livingproof_evaluator_mcp.review_history \
-            --repo "$GITHUB_REPOSITORY" \
-            --results-dir "$results" \
-            --output "$RUNNER_TEMP/draft-1-review-history" \
-            --submission-workflow "https://github.com/$GITHUB_REPOSITORY/actions/workflows/submit-review.yml" \
-            --original-workflow .github/workflows/verify-and-report.yml \
-            --site-prefix livingproof-report-site-
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@1726cc769a6440f9251cfd7bbae76678b4fb6894 # v2.13.2
+        with:
+          output: ${{ runner.temp }}/draft-1-review-history
+          fallback-results: ${{ github.event_name == 'pull_request' && format('{0}/livingproof-results', runner.temp) || '' }}
+          submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml
+          original-workflow: .github/workflows/verify-and-report.yml
+          site-prefix: livingproof-report-site-
+          image: ${{ env.RUNTIME }}
 
       - name: Keep the review-ready history
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -215,31 +201,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Prepare the review-ready history with relative offers
+      # Same Action as verify-and-report, without a fallback: after a review, a
+      # missing default-branch history fails instead of publishing only one run.
+      - name: Prepare the review-ready history
         id: history
-        env:
-          GH_TOKEN: ${{ github.token }}
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@1726cc769a6440f9251cfd7bbae76678b4fb6894 # v2.13.2
+        with:
+          output: ${{ runner.temp }}/draft-1-review-history
+          submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml
+          original-workflow: .github/workflows/verify-and-report.yml
+          site-prefix: livingproof-report-site-
+          image: ${{ env.RUNTIME }}
+
+      - name: Record the republished history
         run: |
           set -euo pipefail
-          echo "prepared=false" >> "$GITHUB_OUTPUT"
-          results="$RUNNER_TEMP/draft-1-history-results"
-          if ! bash tools/draft_1_history.sh load "$results"; then
-            echo "No Draft 1 lane history on the default branch yet; nothing to republish." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          docker run --rm --user "$(id -u):$(id -g)" --entrypoint "" \
-            -e HOME=/tmp -e GH_TOKEN \
-            -v "$RUNNER_TEMP:$RUNNER_TEMP" \
-            -v "$(command -v gh):/usr/local/bin/gh:ro" \
-            "$RUNTIME" \
-            python -m livingproof_evaluator_mcp.review_history \
-            --repo "$GITHUB_REPOSITORY" \
-            --results-dir "$results" \
-            --output "$RUNNER_TEMP/draft-1-review-history" \
-            --submission-workflow "https://github.com/$GITHUB_REPOSITORY/actions/workflows/submit-review.yml" \
-            --original-workflow .github/workflows/verify-and-report.yml \
-            --site-prefix livingproof-report-site-
-          echo "prepared=true" >> "$GITHUB_OUTPUT"
           python3 - "$RUNNER_TEMP/draft-1-review-history" <<'PY'
           import json, os, sys
           from pathlib import Path
@@ -257,7 +233,6 @@ jobs:
           PY
 
       - name: Keep the republished review-ready history
-        if: steps.history.outputs.prepared == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: draft-1-review-history-republished-${{ github.run_id }}-${{ github.run_attempt }}
