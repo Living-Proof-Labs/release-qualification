@@ -19,7 +19,9 @@
   ],
   "customManagers": [
     {
-      "description": "Track digest-pinned Living Proof runtime images stored in workflow env.RUNTIME declarations.",
+      "description": [
+        "Track digest-pinned Living Proof runtime images stored in workflow env.RUNTIME declarations."
+      ],
       "customType": "regex",
       "managerFilePatterns": [
         "/^\\.github\\/workflows\\/(?:qualify|verify|verify-and-report)\\.yml$/"
@@ -32,7 +34,9 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "Track the digest-pinned Gazebo runtime image stored in qualify.yml env.GAZEBO_RUNTIME.",
+      "description": [
+        "Track the digest-pinned Gazebo runtime image stored in qualify.yml env.GAZEBO_RUNTIME."
+      ],
       "customType": "regex",
       "managerFilePatterns": [
         "/^\\.github\\/workflows\\/qualify\\.yml$/"
@@ -47,7 +51,9 @@
   ],
   "packageRules": [
     {
-      "description": "Keep Living Proof runtime image custom regex pins on stable full X.Y.Z tags instead of -development tags.",
+      "description": [
+        "Keep Living Proof runtime image custom regex pins on stable full X.Y.Z tags instead of -development tags."
+      ],
       "matchManagers": [
         "custom.regex"
       ],
@@ -61,7 +67,9 @@
       "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/"
     },
     {
-      "description": "Proposal-only override: disable automerge for all managers, update types (including majors), and grouped internal updates. Versions are chosen deliberately and qualified on demand before manual merge.",
+      "description": [
+        "Proposal-only override: disable automerge for all managers, update types (including majors), and grouped internal updates. Versions are chosen deliberately and qualified on demand before manual merge."
+      ],
       "matchPackageNames": [
         "*"
       ],

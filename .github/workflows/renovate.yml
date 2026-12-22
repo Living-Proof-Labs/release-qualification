@@ -153,7 +153,7 @@ jobs:
           assert repos, f"expected repositories in report.json, got keys={list(report)}"
           repo_data = next(iter(repos.values()))
           pkg_files = repo_data.get("packageFiles", {})
-          regex_entries = pkg_files.get("custom.regex", [])
+          regex_entries = pkg_files.get("regex", [])
           found = sorted(
               (entry["packageFile"], dep["depName"], dep["currentValue"], dep.get("currentDigest", ""))
               for entry in regex_entries
@@ -173,8 +173,9 @@ jobs:
               )
               for m in line_re.finditer(Path(wf).read_text(encoding="utf-8"))
           )
-          print("Extracted custom.regex docker deps:", json.dumps(found, indent=2))
-          assert found == expected, f"found={found} expected={expected}"
+          print("packageFiles keys:", sorted(pkg_files.keys()))
+          print("Extracted regex docker deps:", json.dumps(found, indent=2))
+          assert found == expected, f"keys={sorted(pkg_files.keys())} found={found} expected={expected}"
           files_seen = sorted({entry["packageFile"] for entries in pkg_files.values() for entry in entries})
           print("All extracted packageFiles:", files_seen)
           assert "qualification/last-passing.json" not in files_seen, files_seen
