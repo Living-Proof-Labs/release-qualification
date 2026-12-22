@@ -101,6 +101,7 @@ class RepositoryCopy(unittest.TestCase):
                     "evaluators": [
                         {"package": "livingproof-evaluator-run", "version": "3.1.28"},
                         {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
+                {"package": "livingproof-evaluator-health", "version": "2.1.3"},
                     ],
                 }
             ),
@@ -650,6 +651,27 @@ class ObservationTests(RepositoryCopy):
         with self.assertRaisesRegex(qualify.QualifyError, "must be a JSON object"):
             qualify.check_observation(self.root, [], combo, config_file=cfg)
 
+
+    def test_check_observation_accepts_advisory_health_without_changing_verdict(self) -> None:
+        combo = self.obs_combo()
+        cfg = self.obs_config_file()
+        for expected in ("PASS", "FAIL"):
+            doc = self.obs_run(verdict=expected, scenario_verdict=expected)
+            doc["evaluators"].append(
+                {"id": "livingproof-health", "version": "2.1.3", "participation": "advisory"}
+            )
+            summary = qualify.check_observation(self.root, doc, combo, config_file=cfg)
+            self.assertEqual(summary["verdict"], expected)
+            health = next(e for e in summary["evaluators"] if e["id"] == "livingproof-health")
+            self.assertEqual(health["participation"], "advisory")
+            self.assertIsNone(health["verdict"])
+        bad = self.obs_run(verdict="PASS", scenario_verdict="PASS")
+        bad["evaluators"].append(
+            {"id": "livingproof-health", "version": "2.1.3", "participation": "advisory", "verdict": "INCONCLUSIVE"}
+        )
+        with self.assertRaises(qualify.QualifyError):
+            qualify.check_observation(self.root, bad, combo, config_file=cfg)
+
     def test_check_observation_accepts_unsupported_only_with_unmet_precondition(self) -> None:
         combo = self.obs_combo()
         cfg = self.obs_config_file()
@@ -1100,7 +1122,7 @@ class PackagedConfigTests(RepositoryCopy):
                 qualify.parse_packaged_config(bad)
         self.assertEqual(
             qualify.load_evaluators(self.root),
-            ["livingproof-evaluator-run", "livingproof-evaluator-scenario"],
+            ["livingproof-evaluator-run", "livingproof-evaluator-scenario", "livingproof-evaluator-health"],
         )
 
     def test_resolve_config_resolves_robot_json_profile_and_overlays_versions(self) -> None:
@@ -1124,6 +1146,7 @@ class PackagedConfigTests(RepositoryCopy):
         versions = {
             "livingproof-evaluator-run": "3.1.28",
             "livingproof-evaluator-scenario": "2.5.3",
+            "livingproof-evaluator-health": "2.1.3",
         }
         resolved = qualify.resolve_config(
             self.root,
@@ -1147,6 +1170,7 @@ class PackagedConfigTests(RepositoryCopy):
                 "evaluators": [
                     {"package": "livingproof-evaluator-run", "version": "3.1.28"},
                     {"package": "livingproof-evaluator-scenario", "version": "2.5.3"},
+                {"package": "livingproof-evaluator-health", "version": "2.1.3"},
                 ],
             },
         )
@@ -1198,6 +1222,7 @@ class PackagedConfigTests(RepositoryCopy):
         versions = {
             "livingproof-evaluator-run": "3.1.29",
             "livingproof-evaluator-scenario": "2.5.4",
+            "livingproof-evaluator-health": "2.1.3",
         }
         resolved = qualify.resolve_config(
             self.root,
@@ -1242,6 +1267,7 @@ class PackagedConfigTests(RepositoryCopy):
         versions = {
             "livingproof-evaluator-run": "3.1.28",
             "livingproof-evaluator-scenario": "2.5.3",
+            "livingproof-evaluator-health": "2.1.3",
         }
 
         cases = [

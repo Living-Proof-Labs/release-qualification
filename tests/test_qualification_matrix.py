@@ -89,8 +89,8 @@ class QualificationMatrixTests(unittest.TestCase):
                 "format": "livingproof-verifier-config/2.0.0",
                 "trial": {
                     "name": "mock-mock",
-                    "robot": "mock@4.1.3",
-                    "sim": "mock@5.1.22",
+                    "robot": "mock@4.1.4",
+                    "sim": "mock@5.1.23",
                 },
                 "evaluators": [
                     {
@@ -108,7 +108,7 @@ class QualificationMatrixTests(unittest.TestCase):
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         self.assertEqual(
             matrix["evaluators"],
-            ["livingproof-evaluator-run", "livingproof-evaluator-scenario"],
+            ["livingproof-evaluator-run", "livingproof-evaluator-scenario", "livingproof-evaluator-health"],
         )
         self.assertFalse(
             [e for e in matrix["exclusions"] if e["robot"] in ("unitree-go1", "booster-t1") and e["sim"] == "*"],
