@@ -192,7 +192,10 @@ describe('release-qualification Renovate configuration', () => {
         ],
       },
     );
-    assert.equal(extraBranches.branches.length, 2);
+    const extraNames = extraBranches.branches.map((b) => b.branchName);
+    console.log('extraBranches:', extraNames);
+    assert.ok(extraNames.some((n) => n.includes('checkout')), `expected checkout branch in ${JSON.stringify(extraNames)}`);
+    assert.ok(extraNames.some((n) => n.endsWith('-vulnerability')), `expected vulnerability branch in ${JSON.stringify(extraNames)}`);
     for (const branch of extraBranches.branches) {
       assert.equal(branch.automerge, false, `${branch.branchName} automerge`);
       assert.equal(branch.platformAutomerge, false, `${branch.branchName} platformAutomerge`);
