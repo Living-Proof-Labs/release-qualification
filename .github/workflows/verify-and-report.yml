@@ -6,9 +6,9 @@ name: Verify and report
 # offer, matching verification-report-template#51: report-action renders the
 # template history, the released prepare-review-history Action
 # (prepare-review-history v2.14.2, run inside the released image with
-# livingproof-evaluator-mcp 2.14.3 and livingproof-reporter 5.14.0, delegating
+# livingproof-evaluator-mcp 2.14.6 and livingproof-reporter 5.15.0, delegating
 # generic history loading/selection/overlay to livingproof-results-github-actions
-# 4.8.0) loads the default-branch history, overlays accepted review revisions
+# 4.8.2) loads the default-branch history, overlays accepted review revisions
 # and attaches the AI Agent offer to every run with relative run/<run id>/ links.
 # No public report root is hardcoded anywhere in the lane.
 #
@@ -43,12 +43,12 @@ permissions:
   actions: read
 
 env:
-  # The released livingproof 17.8.17 image, which ships livingproof-reporter
-  # 5.14.0, livingproof-evaluator-mcp 2.14.3, livingproof-verifier 20.18.1, and
-  # livingproof-results-github-actions 4.8.0 (prepare-review-history
+  # The released livingproof 17.9.2 image, which ships livingproof-reporter
+  # 5.15.0, livingproof-evaluator-mcp 2.14.6, livingproof-verifier 20.18.3, and
+  # livingproof-results-github-actions 4.8.2 (prepare-review-history
   # delegated to results-github-actions with current-results and relative report
   # paths). No package overrides.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.17@sha256:94335e243e7584410e61dfca88819431a9eec474db90c2cfc0c6320d800b0d27
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.2@sha256:48ff733b997bcdab1333cb8d2f4b7c70f2340428d36fd63fa8e632975d084887
 
 jobs:
   verify-and-report:

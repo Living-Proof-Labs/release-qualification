@@ -733,13 +733,26 @@ def check_observation(
         ev_version = ev.get("version")
         if not isinstance(ev_version, str) or not ev_version.strip():
             raise QualifyError(f"Evaluator {ev['id']!r} must record a non-empty version.")
+        ev_participation = ev.get("participation")
         ev_verdict = ev.get("verdict")
-        if ev_verdict not in VALID_OBSERVATION_VERDICTS:
-            raise QualifyError(
-                f"Evaluator {ev['id']!r} recorded verdict {ev_verdict!r}; expected one of "
-                f"{list(VALID_OBSERVATION_VERDICTS)}."
-            )
-        summary = {"id": ev["id"], "version": ev_version, "verdict": ev_verdict}
+        if ev_participation == "advisory":
+            if ev_verdict is not None:
+                raise QualifyError(
+                    f"Advisory evaluator {ev['id']!r} recorded verdict {ev_verdict!r}; expected None."
+                )
+            summary = {
+                "id": ev["id"],
+                "version": ev_version,
+                "participation": "advisory",
+                "verdict": None,
+            }
+        else:
+            if ev_verdict not in VALID_OBSERVATION_VERDICTS:
+                raise QualifyError(
+                    f"Evaluator {ev['id']!r} recorded verdict {ev_verdict!r}; expected one of "
+                    f"{list(VALID_OBSERVATION_VERDICTS)}."
+                )
+            summary = {"id": ev["id"], "version": ev_version, "verdict": ev_verdict}
         parsed.append(summary)
         by_id[ev["id"]] = summary
 
@@ -750,12 +763,13 @@ def check_observation(
             f"Integrity evaluator {integrity_evaluator!r} must report PASS for an observation to count "
             f"as valid evidence; found {found!r}."
         )
-    others = [ev for ev in parsed if ev["id"] != integrity_evaluator]
+    graded = [ev for ev in parsed if ev.get("participation") != "advisory"]
+    others = [ev for ev in graded if ev["id"] != integrity_evaluator]
     if not others:
         raise QualifyError(
             f"run.json recorded only {integrity_evaluator!r}; at least one other evaluator verdict is required."
         )
-    expected_verdict = "FAIL" if any(ev["verdict"] == "FAIL" for ev in parsed) else "PASS"
+    expected_verdict = "FAIL" if any(ev["verdict"] == "FAIL" for ev in graded) else "PASS"
     if verdict != expected_verdict:
         raise QualifyError(
             f"Top-level verdict {verdict!r} is inconsistent with evaluator verdicts (expected {expected_verdict!r})."

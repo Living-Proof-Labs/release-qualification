@@ -15,9 +15,9 @@ TEMPLATE_WRAPPER = ROOT / "qualification/draft-1/submit-review.yml"
 CONFIG = ROOT / ".github/livingproof/verify.json"
 QUALIFY = ROOT / ".github/workflows/qualify.yml"
 
-RUNTIME_17_8_17 = (
-    "ghcr.io/living-proof-labs/livingproof:17.8.17"
-    "@sha256:94335e243e7584410e61dfca88819431a9eec474db90c2cfc0c6320d800b0d27"
+RUNTIME_17_9_2 = (
+    "ghcr.io/living-proof-labs/livingproof:17.9.2"
+    "@sha256:48ff733b997bcdab1333cb8d2f4b7c70f2340428d36fd63fa8e632975d084887"
 )
 MCP_2_12_0 = "e06a4ae8da7690c84d19a524cb3d49e51f7b0916"
 RESULTS_GITHUB_ACTIONS_4_8_1 = (
@@ -31,9 +31,9 @@ PREPARE_REVIEW_HISTORY_2_14_2 = (
 
 
 class DraftOneLaneTests(unittest.TestCase):
-    def test_lane_uses_released_17_8_17_without_package_overrides(self) -> None:
+    def test_lane_uses_released_17_9_2_without_package_overrides(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"RUNTIME: {RUNTIME_17_8_17}", text)
+        self.assertIn(f"RUNTIME: {RUNTIME_17_9_2}", text)
         for old_tag in ("livingproof:17.8.6", "livingproof:17.8.8", "livingproof:17.8.15", "livingproof:17.8.16"):
             self.assertNotIn(old_tag, text)
         for override in ("packages:", "verifier-version:", "reporter-version:", "results-version:"):
@@ -108,12 +108,12 @@ class DraftOneLaneTests(unittest.TestCase):
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
         self.assertEqual(config["trial"]["robot"], "unitree-g1@5.3.1")
-        self.assertEqual(config["trial"]["sim"], "mujoco@9.3.21")
+        self.assertEqual(config["trial"]["sim"], "mujoco@9.3.23")
         self.assertEqual(config["trial"]["scenario"], "walk-hallway@0.2.0")
         self.assertEqual(config["trial"]["world"], {"id": "hallway-open", "version": "0.2.0"})
         self.assertEqual(
             [(e["package"], e["version"]) for e in config["evaluators"]],
-            [("livingproof-evaluator-run", "3.2.1"), ("livingproof-evaluator-scenario", "2.6.1")],
+            [("livingproof-evaluator-run", "3.2.2"), ("livingproof-evaluator-scenario", "2.6.2"), ("livingproof-evaluator-health", "2.1.3")],
         )
 
     def test_receiver_routes_draft_1_runs_to_relative_intake_and_keeps_qualify_inputs(self) -> None:
@@ -148,10 +148,10 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_qualify_workflow_is_unchanged(self) -> None:
         # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
-        # move to a newer released RUNTIME (here livingproof 17.8.17).
+        # move to a newer released RUNTIME (here livingproof 17.9.2).
         qualify_text = QUALIFY.read_text(encoding="utf-8")
         self.assertIn(
-            f"RUNTIME: {RUNTIME_17_8_17}",
+            f"RUNTIME: {RUNTIME_17_9_2}",
             qualify_text,
         )
         self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_1}", qualify_text)
