@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Renovate config
+
+on:
+  pull_request:
+    paths:
+      - renovate.json
+      - tools/renovate_check.mjs
+      - tests/test_renovate_config.py
+      - .github/workflows/renovate.yml
+      - .github/workflows/qualify.yml
+      - .github/workflows/verify.yml
+      - .github/workflows/verify-and-report.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  renovate:
+    name: Validate Renovate config and extraction
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read pinned preset tag from renovate.json
+        id: preset
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          cfg = json.loads(Path("renovate.json").read_text(encoding="utf-8"))
+          ext = cfg["extends"][0]
+          match = re.fullmatch(
+              r"github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/consumers#(v[0-9]+\.[0-9]+\.[0-9]+)",
+              ext,
+          )
+          assert match, f"Unexpected extends entry: {ext!r}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"tag={match.group(1)}\n")
+          PYTHON
+
+      - name: Check out pinned collaboration-guidelines preset
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Living-Proof-Labs/collaboration-guidelines
+          ref: ${{ steps.preset.outputs.tag }}
+          path: .renovate-preset
+          persist-credentials: false
+
+      - name: Validate config, effective policy, and dry-run extraction
+        env:
+          RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:44.181.7@sha256:4f5a2621afd6629fda621e5c66221d1000f0ef3330ec14c828d7e8d357f03522
+          GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/renovate
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/artifacts/renovate:/reports" \
+            -w /repo \
+            --entrypoint bash \
+            "$RENOVATE_IMAGE" \
+            -euo pipefail -c '
+              renovate-config-validator --strict --no-global renovate.json 2>&1 | tee /reports/validator.log
+              PRESET_DIR=/repo/.renovate-preset node --test --test-reporter=spec --test-reporter=junit \
+                --test-reporter-destination=stdout --test-reporter-destination=/reports/tests.xml \
+                tools/renovate_check.mjs 2>&1 | tee /reports/tests.log
+            '
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e GITHUB_COM_TOKEN \
+            -e LOG_LEVEL=debug \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/artifacts/renovate:/reports" \
+            --entrypoint bash \
+            "$RENOVATE_IMAGE" \
+            -euo pipefail -c '
+              mkdir /tmp/pilot
+              tar --exclude=.git --exclude=.renovate-preset --exclude=artifacts -C /repo -cf - . | tar -xf - -C /tmp/pilot
+              cd /tmp/pilot
+              renovate --platform=local --dry-run=extract --report-type=file --report-path=/reports/report.json 2>&1 | tee /reports/extract.log
+            '
+          python3 - <<'PYTHON'
+          import json
+          import re
+          from pathlib import Path
+
+          report = json.loads(Path("artifacts/renovate/report.json").read_text(encoding="utf-8"))
+          assert not report.get("problems"), f"unexpected report problems: {report.get('problems')}"
+          repos = report.get("repositories", {})
+          assert repos, f"expected repositories in report.json, got keys={list(report)}"
+          repo_data = next(iter(repos.values()))
+          pkg_files = repo_data.get("packageFiles", {})
+          regex_entries = pkg_files.get("custom.regex", [])
+          found = sorted(
+              (entry["packageFile"], dep["depName"], dep["currentValue"], dep.get("currentDigest", ""))
+              for entry in regex_entries
+              for dep in entry.get("deps", [])
+              if dep.get("datasource") == "docker"
+          )
+          line_re = re.compile(
+              r"^[ \t]+(?:RUNTIME|GAZEBO_RUNTIME):[ \t]+([^:\s]+):([^\s@]+)@(sha256:[0-9a-f]{64})[ \t]*(?:#[^\r\n]*)?$",
+              re.M,
+          )
+          expected = sorted(
+              (wf, m.group(1), m.group(2), m.group(3))
+              for wf in (
+                  ".github/workflows/qualify.yml",
+                  ".github/workflows/verify.yml",
+                  ".github/workflows/verify-and-report.yml",
+              )
+              for m in line_re.finditer(Path(wf).read_text(encoding="utf-8"))
+          )
+          print("Extracted custom.regex docker deps:", json.dumps(found, indent=2))
+          assert found == expected, f"found={found} expected={expected}"
+          files_seen = sorted({entry["packageFile"] for entries in pkg_files.values() for entry in entries})
+          print("All extracted packageFiles:", files_seen)
+          assert "qualification/last-passing.json" not in files_seen, files_seen
+          bad_regex_files = [
+              entry["packageFile"]
+              for entry in regex_entries
+              if entry["packageFile"].startswith(("qualification/", "docs/"))
+          ]
+          assert not bad_regex_files, bad_regex_files
+          PYTHON
+
+      - name: Upload Renovate validation evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renovate-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/renovate/
+          retention-days: 14
+          if-no-files-found: error
