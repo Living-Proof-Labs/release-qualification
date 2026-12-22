@@ -142,7 +142,7 @@ describe('release-qualification Renovate configuration', () => {
           })),
       ]),
     );
-    const { branches } = await branchifyUpgrades({ ...config, errors: [], warnings: [] }, updates);
+    const { branches } = await branchifyUpgrades({ ...config, semanticCommits: 'enabled', errors: [], warnings: [] }, updates);
     assert.equal(branches.length, 1);
     assert.equal(branches[0].branchName, 'renovate/living-proof-labs-internal');
     assert.equal(branches[0].automerge, false);
@@ -150,7 +150,7 @@ describe('release-qualification Renovate configuration', () => {
 
     // Ungrouped external major updates and vulnerability alerts also keep both merge switches off.
     const extraBranches = await branchifyUpgrades(
-      { ...config, errors: [], warnings: [] },
+      { ...config, semanticCommits: 'enabled', errors: [], warnings: [] },
       {
         'github-actions': [
           {
