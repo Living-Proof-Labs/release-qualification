@@ -56,14 +56,14 @@ jobs:
           path: .renovate-preset
           persist-credentials: false
 
-      - name: Validate config, effective policy, and dry-run extraction
+      - name: Run renovate-config-validator
+        id: validator
         env:
           RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:44.181.7@sha256:4f5a2621afd6629fda621e5c66221d1000f0ef3330ec14c828d7e8d357f03522
-          GITHUB_COM_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/renovate
-          docker run --rm --network none --user "$(id -u):$(id -g)" \
+          if ! docker run --rm --network none --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -v "$PWD:/repo:ro" \
             -v "$PWD/artifacts/renovate:/reports" \
@@ -72,14 +72,62 @@ jobs:
             "$RENOVATE_IMAGE" \
             -euo pipefail -c '
               renovate-config-validator --strict --no-global renovate.json 2>&1 | tee /reports/validator.log
+            '; then
+            msg=$(tail -n 30 artifacts/renovate/validator.log | tr '\n' ' ' | cut -c1-1000 || true)
+            echo "::error title=renovate-config-validator failed::$msg"
+            exit 1
+          fi
+
+      - name: Run Renovate effective-policy and extraction tests
+        id: policy_tests
+        if: ${{ !cancelled() }}
+        env:
+          RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:44.181.7@sha256:4f5a2621afd6629fda621e5c66221d1000f0ef3330ec14c828d7e8d357f03522
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/renovate
+          if ! docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/artifacts/renovate:/reports" \
+            -w /repo \
+            --entrypoint bash \
+            "$RENOVATE_IMAGE" \
+            -euo pipefail -c '
               PRESET_DIR=/repo/.renovate-preset node --test --test-reporter=spec --test-reporter=junit \
                 --test-reporter-destination=stdout --test-reporter-destination=/reports/tests.xml \
                 tools/renovate_check.mjs 2>&1 | tee /reports/tests.log
-            '
-          docker run --rm --user "$(id -u):$(id -g)" \
+            '; then
+            msg=$(grep -E -A 3 "not ok|AssertionError|Error:|ERR_" artifacts/renovate/tests.log | head -n 40 | tr '\n' ' ' | cut -c1-1200 || tail -n 30 artifacts/renovate/tests.log | tr '\n' ' ' | cut -c1-1200 || true)
+            echo "::error title=renovate_check.mjs failed::$msg"
+            exit 1
+          fi
+
+      - name: Publish individual Renovate test summary
+        if: ${{ !cancelled() && hashFiles('artifacts/renovate/tests.xml') != '' }}
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        with:
+          name: Renovate policy checks
+          path: artifacts/renovate/tests.xml
+          reporter: java-junit
+          use-actions-summary: 'true'
+          list-tests: all
+          fail-on-error: 'true'
+          fail-on-empty: 'true'
+
+      - name: Run Renovate local dry-run extraction
+        id: dry_run
+        if: ${{ !cancelled() }}
+        env:
+          RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:44.181.7@sha256:4f5a2621afd6629fda621e5c66221d1000f0ef3330ec14c828d7e8d357f03522
+          GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/renovate
+          if ! docker run --rm --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -e GITHUB_COM_TOKEN \
-            -e LOG_LEVEL=debug \
+            -e LOG_LEVEL=info \
             -v "$PWD:/repo:ro" \
             -v "$PWD/artifacts/renovate:/reports" \
             --entrypoint bash \
@@ -89,8 +137,12 @@ jobs:
               tar --exclude=.git --exclude=.renovate-preset --exclude=artifacts -C /repo -cf - . | tar -xf - -C /tmp/pilot
               cd /tmp/pilot
               renovate --platform=local --dry-run=extract --report-type=file --report-path=/reports/report.json 2>&1 | tee /reports/extract.log
-            '
-          python3 - <<'PYTHON'
+            '; then
+            msg=$(python3 -c 'import os, pathlib; p = pathlib.Path("artifacts/renovate/extract.log"); t = p.read_text(errors="replace") if p.exists() else ""; tok = os.environ.get("GITHUB_COM_TOKEN", ""); print((t.replace(tok, "[REDACTED]") if tok else t)[-1200:].replace("\n", " "))')
+            echo "::error title=renovate dry-run failed::$msg"
+            exit 1
+          fi
+          if ! python3 - <<'PYTHON' 2>&1 | tee artifacts/renovate/report-check.log
           import json
           import re
           from pathlib import Path
@@ -133,6 +185,11 @@ jobs:
           ]
           assert not bad_regex_files, bad_regex_files
           PYTHON
+          then
+            msg=$(tail -n 30 artifacts/renovate/report-check.log | tr '\n' ' ' | cut -c1-1200 || true)
+            echo "::error title=report.json check failed::$msg"
+            exit 1
+          fi
 
       - name: Upload Renovate validation evidence
         if: ${{ !cancelled() }}
