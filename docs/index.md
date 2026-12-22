@@ -33,7 +33,11 @@ decides.
    history. Pull requests get a preview under
    `https://docs.livingprooflabs.com/release-qualification/pr/<number>/`,
    removed when the pull request closes.
-5. **Published manual (`Release` and `Publish manual` workflows):** Each
+5. **Draft 1 lane (`Verify and report` workflow):** Qualifies the customer
+   template's proposed MCP review offer and `submit-review` with relative
+   paths on released `livingproof` 17.8.17 with `prepare-review-history` v2.14.2; see
+   [Draft 1 qualification lane](draft-1-qualification.md).
+6. **Published manual (`Release` and `Publish manual` workflows):** Each
    release on `main` publishes its manual to
    [docs.livingprooflabs.com/release-qualification](https://docs.livingprooflabs.com/release-qualification/).
    A Qualify run on `main` republishes the same release with a refreshed report

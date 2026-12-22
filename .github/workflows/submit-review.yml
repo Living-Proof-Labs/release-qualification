@@ -3,6 +3,14 @@
 # (livingproof-evaluator-mcp docs/human-review-submission.md). The trigger,
 # inputs, and repository permissions stay visible here; the intake and stacked
 # revision composition logic live in the pinned released Action.
+#
+# Two producers share this receiver, because intake trusts receipts only from
+# submit-review.yml on the default branch:
+# - Qualify runs keep the existing explicit public-report-root inputs (v2.11.0).
+# - The Draft 1 template lane (.github/workflows/verify-and-report.yml, #42)
+#   uses the released v2.12.0 intake with no public-report-root, so revisions
+#   use relative run/<run id>/ links. This is the thin wrapper the template
+#   would copy, apart from the routing step and the Qualify branch.
 name: Receive a human evaluation
 on:
   workflow_dispatch:
@@ -51,9 +59,45 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@94e0e0bcf404b7fe78ba9f5599c235c91d7c8007 # v2.11.0
+      # Route by the workflow that saved the reviewed run's revision-1 Results.
+      # Anything that is not a Draft 1 lane run keeps the existing Qualify path,
+      # so the intake itself still validates unknown or malformed run IDs.
+      - name: Find which workflow saved the reviewed run
+        id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          producer=qualify
+          if [[ "$RUN_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+            while read -r workflow_run; do
+              [[ -n "$workflow_run" ]] || continue
+              path=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$workflow_run" --jq .path)
+              if [[ "$path" == ".github/workflows/verify-and-report.yml" ]]; then
+                producer=draft-1
+                break
+              fi
+            done < <(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=livingproof-results-$RUN_ID-r1&per_page=100" \
+              --jq '.artifacts[] | select(.workflow_run != null) | .workflow_run.id')
+          fi
+          echo "producer=$producer" >> "$GITHUB_OUTPUT"
+          echo "Review route: $producer" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Receive a review of a Qualify run
+        if: steps.route.outputs.producer != 'draft-1'
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@94e0e0bcf404b7fe78ba9f5599c235c91d7c8007 # v2.11.0
         with:
           public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports
           original-workflow: .github/workflows/qualify.yml
           site-prefix: qualification-report-site-
+          report-layout: shared
+
+      - name: Receive a review of a Draft 1 template-lane run
+        id: draft_1
+        if: steps.route.outputs.producer == 'draft-1'
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@e06a4ae8da7690c84d19a524cb3d49e51f7b0916 # v2.12.0
+        with:
+          original-workflow: .github/workflows/verify-and-report.yml
+          site-prefix: livingproof-report-site-
           report-layout: shared

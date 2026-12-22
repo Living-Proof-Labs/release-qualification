@@ -22,9 +22,9 @@ permissions:
 
 env:
   # The released tools under qualification; keep in step with tools/manual/requirements.in.
-  RESULTS_VERSION: '4.9.1'
-  RESULTS_GITHUB_ACTIONS_VERSION: '4.7.1'
-  REPORTER_VERSION: '5.12.1'
+  RESULTS_VERSION: '4.10.4'
+  RESULTS_GITHUB_ACTIONS_VERSION: '4.8.0'
+  REPORTER_VERSION: '5.14.0'
 
 concurrency:
   group: qualify-public-history-${{ github.event.pull_request.number || github.ref }}

@@ -456,7 +456,7 @@ class RequireAdapterTests(unittest.TestCase):
     def test_accepts_the_pinned_version_and_signature(self) -> None:
         def load_workflow_artifact(owner, repo, workflow, output_dir, token, *, name_prefix=None,
                                    limit=1, include_pull_requests=False, include_workflow_dispatch=False, json_fetcher=None,
-                                   zip_fetcher=None):
+                                   zip_fetcher=None, notify_legacy=None):
             return {}
 
         with self._pinned(), self._fake_adapter(load_workflow_artifact):
