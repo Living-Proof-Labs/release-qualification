@@ -98,7 +98,7 @@ jobs:
                 --test-reporter-destination=stdout --test-reporter-destination=/reports/tests.xml \
                 tools/renovate_check.mjs 2>&1 | tee /reports/tests.log
             '; then
-            msg=$(grep -E -A 3 "not ok|AssertionError|Error:|ERR_" artifacts/renovate/tests.log | head -n 40 | tr '\n' ' ' | cut -c1-1200 || tail -n 30 artifacts/renovate/tests.log | tr '\n' ' ' | cut -c1-1200 || true)
+            msg=$(grep -E -B 1 -A 8 "not ok|AssertionError|Error:|ERR_" artifacts/renovate/tests.log | head -n 60 | tr '\n' ' ' | cut -c1-1500 || tail -n 30 artifacts/renovate/tests.log | tr '\n' ' ' | cut -c1-1500 || true)
             echo "::error title=renovate_check.mjs failed::$msg"
             exit 1
           fi

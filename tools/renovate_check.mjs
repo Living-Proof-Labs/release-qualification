@@ -22,6 +22,10 @@ import { branchifyUpgrades } from '/usr/local/renovate/dist/workers/repository/u
 
 await init();
 
+const work = mkdtempSync(join(tmpdir(), 'rq-renovate-'));
+GlobalConfig.set({ localDir: work, cacheDir: join(work, 'cache') });
+process.on('exit', () => rmSync(work, { recursive: true, force: true }));
+
 const presetDir = process.env.PRESET_DIR ?? '.renovate-preset';
 const publisher = 'Living-Proof-Labs/collaboration-guidelines';
 const localConfig = JSON.parse(readFileSync('renovate.json', 'utf8'));
@@ -264,9 +268,6 @@ describe('release-qualification Renovate configuration', () => {
     }
 
     // Verify paired tag + digest replacement matches exact single-pin replacement.
-    const work = mkdtempSync(join(tmpdir(), 'rq-renovate-'));
-    t.after(() => rmSync(work, { recursive: true, force: true }));
-    GlobalConfig.set({ localDir: work, cacheDir: join(work, 'cache') });
     for (const item of found) {
       const original = readFileSync(item.file, 'utf8');
       const newValue = '99.1.2';
