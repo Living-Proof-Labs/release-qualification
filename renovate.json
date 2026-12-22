@@ -1,0 +1,80 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Proposal-only Renovate configuration: inherits the organization batching preset for consumers, tracks digest-pinned runtime images in workflow env declarations, and disables automerge for all updates.",
+  "extends": [
+    "github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/consumers#v10.0.46"
+  ],
+  "automerge": false,
+  "platformAutomerge": false,
+  "enabledManagers": [
+    "renovate-config",
+    "github-actions",
+    "dockerfile",
+    "docker-compose",
+    "npm",
+    "pip-compile",
+    "custom.regex",
+    "pep621",
+    "devcontainer"
+  ],
+  "customManagers": [
+    {
+      "description": [
+        "Track digest-pinned Living Proof runtime images stored in workflow env.RUNTIME declarations."
+      ],
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/(?:qualify|verify|verify-and-report)\\.yml$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)[ \\t]+RUNTIME:[ \\t]+ghcr\\.io/living-proof-labs/livingproof:(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[0-9a-f]{64})[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "ghcr.io/living-proof-labs/livingproof",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
+    },
+    {
+      "description": [
+        "Track the digest-pinned Gazebo runtime image stored in qualify.yml env.GAZEBO_RUNTIME."
+      ],
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/qualify\\.yml$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)[ \\t]+GAZEBO_RUNTIME:[ \\t]+ghcr\\.io/living-proof-labs/livingproof-gazebo:(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[0-9a-f]{64})[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "ghcr.io/living-proof-labs/livingproof-gazebo",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": [
+        "Keep Living Proof runtime image custom regex pins on stable full X.Y.Z tags instead of -development tags."
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/living-proof-labs/livingproof",
+        "ghcr.io/living-proof-labs/livingproof-gazebo"
+      ],
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/"
+    },
+    {
+      "description": [
+        "Proposal-only override: disable automerge for all managers, update types (including majors), and grouped internal updates. Versions are chosen deliberately and qualified on demand before manual merge."
+      ],
+      "matchPackageNames": [
+        "*"
+      ],
+      "automerge": false,
+      "platformAutomerge": false
+    }
+  ]
+}
