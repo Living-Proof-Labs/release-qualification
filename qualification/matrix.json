@@ -185,6 +185,318 @@
       "purpose": "Corner-hallway backward-return observation on hallway-corner 0.3.0 (robot-capability-specs#67). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
     },
     {
+      "id": "g1-mujoco-walk-hallway-coaming-step-over",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-coaming-step-over",
+      "config": "packaged:unitree-g1/walk-hallway-coaming-step-over",
+      "purpose": "Phase A real-world scenario (0.30 m coaming on hallway-open 0.3.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-coaming-step-over",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-coaming-step-over",
+      "config": "packaged:unitree-go1/walk-hallway-coaming-step-over",
+      "purpose": "Phase A real-world scenario (0.30 m coaming on hallway-open 0.3.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-coaming-step-over",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-coaming-step-over",
+      "config": "packaged:booster-t1/walk-hallway-coaming-step-over",
+      "purpose": "Phase A real-world scenario (0.30 m coaming on hallway-open 0.3.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-hallway-threshold-5cm",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-threshold-5cm",
+      "config": "packaged:unitree-g1/walk-hallway-threshold-5cm",
+      "purpose": "Phase A real-world scenario (0.05 m threshold on hallway-open 0.4.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-threshold-5cm",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-threshold-5cm",
+      "config": "packaged:unitree-go1/walk-hallway-threshold-5cm",
+      "purpose": "Phase A real-world scenario (0.05 m threshold on hallway-open 0.4.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-threshold-5cm",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-threshold-5cm",
+      "config": "packaged:booster-t1/walk-hallway-threshold-5cm",
+      "purpose": "Phase A real-world scenario (0.05 m threshold on hallway-open 0.4.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-hallway-threshold-15cm",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-threshold-15cm",
+      "config": "packaged:unitree-g1/walk-hallway-threshold-15cm",
+      "purpose": "Phase A real-world scenario (0.15 m threshold on hallway-open 0.5.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-threshold-15cm",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-threshold-15cm",
+      "config": "packaged:unitree-go1/walk-hallway-threshold-15cm",
+      "purpose": "Phase A real-world scenario (0.15 m threshold on hallway-open 0.5.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-threshold-15cm",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-threshold-15cm",
+      "config": "packaged:booster-t1/walk-hallway-threshold-15cm",
+      "purpose": "Phase A real-world scenario (0.15 m threshold on hallway-open 0.5.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-hallway-doorway-90cm",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-doorway-90cm",
+      "config": "packaged:unitree-g1/walk-hallway-doorway-90cm",
+      "purpose": "Phase A real-world scenario (0.90 m doorway on hallway-open 0.6.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-doorway-90cm",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-doorway-90cm",
+      "config": "packaged:unitree-go1/walk-hallway-doorway-90cm",
+      "purpose": "Phase A real-world scenario (0.90 m doorway on hallway-open 0.6.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-doorway-90cm",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-doorway-90cm",
+      "config": "packaged:booster-t1/walk-hallway-doorway-90cm",
+      "purpose": "Phase A real-world scenario (0.90 m doorway on hallway-open 0.6.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-hallway-doorway-80cm",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-doorway-80cm",
+      "config": "packaged:unitree-g1/walk-hallway-doorway-80cm",
+      "purpose": "Phase A real-world scenario (0.80 m narrow doorway on hallway-open 0.7.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-doorway-80cm",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-doorway-80cm",
+      "config": "packaged:unitree-go1/walk-hallway-doorway-80cm",
+      "purpose": "Phase A real-world scenario (0.80 m narrow doorway on hallway-open 0.7.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-doorway-80cm",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-doorway-80cm",
+      "config": "packaged:booster-t1/walk-hallway-doorway-80cm",
+      "purpose": "Phase A real-world scenario (0.80 m narrow doorway on hallway-open 0.7.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-hallway-watertight-doorway",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-watertight-doorway",
+      "config": "packaged:unitree-g1/walk-hallway-watertight-doorway",
+      "purpose": "Phase A real-world scenario (0.80 m watertight doorway with 0.30 m coaming on hallway-open 0.8.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-hallway-watertight-doorway",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-watertight-doorway",
+      "config": "packaged:unitree-go1/walk-hallway-watertight-doorway",
+      "purpose": "Phase A real-world scenario (0.80 m watertight doorway with 0.30 m coaming on hallway-open 0.8.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-hallway-watertight-doorway",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-hallway-watertight-doorway",
+      "config": "packaged:booster-t1/walk-hallway-watertight-doorway",
+      "purpose": "Phase A real-world scenario (0.80 m watertight doorway with 0.30 m coaming on hallway-open 0.8.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-climb-stairs-straight",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "climb-stairs-straight",
+      "config": "packaged:unitree-g1/climb-stairs-straight",
+      "purpose": "Phase B real-world scenario (climb straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-climb-stairs-straight",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "climb-stairs-straight",
+      "config": "packaged:unitree-go1/climb-stairs-straight",
+      "purpose": "Phase B real-world scenario (climb straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-climb-stairs-straight",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "climb-stairs-straight",
+      "config": "packaged:booster-t1/climb-stairs-straight",
+      "purpose": "Phase B real-world scenario (climb straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-descend-stairs-straight",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "descend-stairs-straight",
+      "config": "packaged:unitree-g1/descend-stairs-straight",
+      "purpose": "Phase B real-world scenario (descend straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-descend-stairs-straight",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "descend-stairs-straight",
+      "config": "packaged:unitree-go1/descend-stairs-straight",
+      "purpose": "Phase B real-world scenario (descend straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-descend-stairs-straight",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "descend-stairs-straight",
+      "config": "packaged:booster-t1/descend-stairs-straight",
+      "purpose": "Phase B real-world scenario (descend straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-ramp-ada-incline",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-ada-incline",
+      "config": "packaged:unitree-g1/walk-ramp-ada-incline",
+      "purpose": "Phase B real-world scenario (ADA 1:12 ramp incline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-ramp-ada-incline",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-ada-incline",
+      "config": "packaged:unitree-go1/walk-ramp-ada-incline",
+      "purpose": "Phase B real-world scenario (ADA 1:12 ramp incline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-ramp-ada-incline",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-ada-incline",
+      "config": "packaged:booster-t1/walk-ramp-ada-incline",
+      "purpose": "Phase B real-world scenario (ADA 1:12 ramp incline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-ramp-ada-decline",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-ada-decline",
+      "config": "packaged:unitree-g1/walk-ramp-ada-decline",
+      "purpose": "Phase B real-world scenario (ADA 1:12 ramp decline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-ramp-ada-decline",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-ada-decline",
+      "config": "packaged:unitree-go1/walk-ramp-ada-decline",
+      "purpose": "Phase B real-world scenario (ADA 1:12 ramp decline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-ramp-ada-decline",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-ada-decline",
+      "config": "packaged:booster-t1/walk-ramp-ada-decline",
+      "purpose": "Phase B real-world scenario (ADA 1:12 ramp decline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-ramp-industrial-incline",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-industrial-incline",
+      "config": "packaged:unitree-g1/walk-ramp-industrial-incline",
+      "purpose": "Phase B real-world scenario (industrial 1:8 ramp incline on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-ramp-industrial-incline",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-industrial-incline",
+      "config": "packaged:unitree-go1/walk-ramp-industrial-incline",
+      "purpose": "Phase B real-world scenario (industrial 1:8 ramp incline on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-ramp-industrial-incline",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-ramp-industrial-incline",
+      "config": "packaged:booster-t1/walk-ramp-industrial-incline",
+      "purpose": "Phase B real-world scenario (industrial 1:8 ramp incline on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-hold-ramp-industrial-slope",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "hold-ramp-industrial-slope",
+      "config": "packaged:unitree-g1/hold-ramp-industrial-slope",
+      "purpose": "Phase B real-world scenario (hold on industrial 1:8 ramp on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-hold-ramp-industrial-slope",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "hold-ramp-industrial-slope",
+      "config": "packaged:unitree-go1/hold-ramp-industrial-slope",
+      "purpose": "Phase B real-world scenario (hold on industrial 1:8 ramp on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-hold-ramp-industrial-slope",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "hold-ramp-industrial-slope",
+      "config": "packaged:booster-t1/hold-ramp-industrial-slope",
+      "purpose": "Phase B real-world scenario (hold on industrial 1:8 ramp on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-mujoco-walk-floor-uneven",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "walk-floor-uneven",
+      "config": "packaged:unitree-g1/walk-floor-uneven",
+      "purpose": "Phase B real-world scenario (uneven floor on floor-uneven 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-mujoco-walk-floor-uneven",
+      "robot": "unitree-go1",
+      "sim": "mujoco",
+      "scenario": "walk-floor-uneven",
+      "config": "packaged:unitree-go1/walk-floor-uneven",
+      "purpose": "Phase B real-world scenario (uneven floor on floor-uneven 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-mujoco-walk-floor-uneven",
+      "robot": "booster-t1",
+      "sim": "mujoco",
+      "scenario": "walk-floor-uneven",
+      "config": "packaged:booster-t1/walk-floor-uneven",
+      "purpose": "Phase B real-world scenario (uneven floor on floor-uneven 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
       "id": "g1-gazebo-walk-hallway",
       "robot": "unitree-g1",
       "sim": "gazebo",
@@ -351,6 +663,318 @@
       "scenario": "walk-corner-backward-return",
       "config": "packaged:booster-t1/walk-corner-backward-return",
       "purpose": "Gazebo corner-hallway backward-return observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Omits command per spec; robot adapter does not yet declare walk-corner-backward-return support."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-coaming-step-over",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-coaming-step-over",
+      "config": "packaged:unitree-g1/walk-hallway-coaming-step-over",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.30 m coaming on hallway-open 0.3.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-coaming-step-over",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-coaming-step-over",
+      "config": "packaged:unitree-go1/walk-hallway-coaming-step-over",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.30 m coaming on hallway-open 0.3.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-coaming-step-over",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-coaming-step-over",
+      "config": "packaged:booster-t1/walk-hallway-coaming-step-over",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.30 m coaming on hallway-open 0.3.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-threshold-5cm",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-threshold-5cm",
+      "config": "packaged:unitree-g1/walk-hallway-threshold-5cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.05 m threshold on hallway-open 0.4.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-threshold-5cm",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-threshold-5cm",
+      "config": "packaged:unitree-go1/walk-hallway-threshold-5cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.05 m threshold on hallway-open 0.4.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-threshold-5cm",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-threshold-5cm",
+      "config": "packaged:booster-t1/walk-hallway-threshold-5cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.05 m threshold on hallway-open 0.4.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-threshold-15cm",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-threshold-15cm",
+      "config": "packaged:unitree-g1/walk-hallway-threshold-15cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.15 m threshold on hallway-open 0.5.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-threshold-15cm",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-threshold-15cm",
+      "config": "packaged:unitree-go1/walk-hallway-threshold-15cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.15 m threshold on hallway-open 0.5.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-threshold-15cm",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-threshold-15cm",
+      "config": "packaged:booster-t1/walk-hallway-threshold-15cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.15 m threshold on hallway-open 0.5.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-doorway-90cm",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-doorway-90cm",
+      "config": "packaged:unitree-g1/walk-hallway-doorway-90cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.90 m doorway on hallway-open 0.6.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-doorway-90cm",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-doorway-90cm",
+      "config": "packaged:unitree-go1/walk-hallway-doorway-90cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.90 m doorway on hallway-open 0.6.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-doorway-90cm",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-doorway-90cm",
+      "config": "packaged:booster-t1/walk-hallway-doorway-90cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.90 m doorway on hallway-open 0.6.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-doorway-80cm",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-doorway-80cm",
+      "config": "packaged:unitree-g1/walk-hallway-doorway-80cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.80 m narrow doorway on hallway-open 0.7.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-doorway-80cm",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-doorway-80cm",
+      "config": "packaged:unitree-go1/walk-hallway-doorway-80cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.80 m narrow doorway on hallway-open 0.7.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-doorway-80cm",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-doorway-80cm",
+      "config": "packaged:booster-t1/walk-hallway-doorway-80cm",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.80 m narrow doorway on hallway-open 0.7.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-hallway-watertight-doorway",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-watertight-doorway",
+      "config": "packaged:unitree-g1/walk-hallway-watertight-doorway",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.80 m watertight doorway with 0.30 m coaming on hallway-open 0.8.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-hallway-watertight-doorway",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-watertight-doorway",
+      "config": "packaged:unitree-go1/walk-hallway-watertight-doorway",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.80 m watertight doorway with 0.30 m coaming on hallway-open 0.8.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-hallway-watertight-doorway",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-hallway-watertight-doorway",
+      "config": "packaged:booster-t1/walk-hallway-watertight-doorway",
+      "purpose": "Gazebo observation: Phase A real-world scenario (0.80 m watertight doorway with 0.30 m coaming on hallway-open 0.8.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-climb-stairs-straight",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "climb-stairs-straight",
+      "config": "packaged:unitree-g1/climb-stairs-straight",
+      "purpose": "Gazebo observation: Phase B real-world scenario (climb straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-climb-stairs-straight",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "climb-stairs-straight",
+      "config": "packaged:unitree-go1/climb-stairs-straight",
+      "purpose": "Gazebo observation: Phase B real-world scenario (climb straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-climb-stairs-straight",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "climb-stairs-straight",
+      "config": "packaged:booster-t1/climb-stairs-straight",
+      "purpose": "Gazebo observation: Phase B real-world scenario (climb straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-descend-stairs-straight",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "descend-stairs-straight",
+      "config": "packaged:unitree-g1/descend-stairs-straight",
+      "purpose": "Gazebo observation: Phase B real-world scenario (descend straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-descend-stairs-straight",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "descend-stairs-straight",
+      "config": "packaged:unitree-go1/descend-stairs-straight",
+      "purpose": "Gazebo observation: Phase B real-world scenario (descend straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-descend-stairs-straight",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "descend-stairs-straight",
+      "config": "packaged:booster-t1/descend-stairs-straight",
+      "purpose": "Gazebo observation: Phase B real-world scenario (descend straight stairs on stairs-straight 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-ramp-ada-incline",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-ada-incline",
+      "config": "packaged:unitree-g1/walk-ramp-ada-incline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (ADA 1:12 ramp incline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-ramp-ada-incline",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-ada-incline",
+      "config": "packaged:unitree-go1/walk-ramp-ada-incline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (ADA 1:12 ramp incline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-ramp-ada-incline",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-ada-incline",
+      "config": "packaged:booster-t1/walk-ramp-ada-incline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (ADA 1:12 ramp incline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-ramp-ada-decline",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-ada-decline",
+      "config": "packaged:unitree-g1/walk-ramp-ada-decline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (ADA 1:12 ramp decline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-ramp-ada-decline",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-ada-decline",
+      "config": "packaged:unitree-go1/walk-ramp-ada-decline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (ADA 1:12 ramp decline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-ramp-ada-decline",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-ada-decline",
+      "config": "packaged:booster-t1/walk-ramp-ada-decline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (ADA 1:12 ramp decline on ramp-ada 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-ramp-industrial-incline",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-industrial-incline",
+      "config": "packaged:unitree-g1/walk-ramp-industrial-incline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (industrial 1:8 ramp incline on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-ramp-industrial-incline",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-industrial-incline",
+      "config": "packaged:unitree-go1/walk-ramp-industrial-incline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (industrial 1:8 ramp incline on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-ramp-industrial-incline",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-ramp-industrial-incline",
+      "config": "packaged:booster-t1/walk-ramp-industrial-incline",
+      "purpose": "Gazebo observation: Phase B real-world scenario (industrial 1:8 ramp incline on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-hold-ramp-industrial-slope",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "hold-ramp-industrial-slope",
+      "config": "packaged:unitree-g1/hold-ramp-industrial-slope",
+      "purpose": "Gazebo observation: Phase B real-world scenario (hold on industrial 1:8 ramp on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-hold-ramp-industrial-slope",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "hold-ramp-industrial-slope",
+      "config": "packaged:unitree-go1/hold-ramp-industrial-slope",
+      "purpose": "Gazebo observation: Phase B real-world scenario (hold on industrial 1:8 ramp on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-hold-ramp-industrial-slope",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "hold-ramp-industrial-slope",
+      "config": "packaged:booster-t1/hold-ramp-industrial-slope",
+      "purpose": "Gazebo observation: Phase B real-world scenario (hold on industrial 1:8 ramp on ramp-industrial 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "g1-gazebo-walk-floor-uneven",
+      "robot": "unitree-g1",
+      "sim": "gazebo",
+      "scenario": "walk-floor-uneven",
+      "config": "packaged:unitree-g1/walk-floor-uneven",
+      "purpose": "Gazebo observation: Phase B real-world scenario (uneven floor on floor-uneven 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "go1-gazebo-walk-floor-uneven",
+      "robot": "unitree-go1",
+      "sim": "gazebo",
+      "scenario": "walk-floor-uneven",
+      "config": "packaged:unitree-go1/walk-floor-uneven",
+      "purpose": "Gazebo observation: Phase B real-world scenario (uneven floor on floor-uneven 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
+    },
+    {
+      "id": "t1-gazebo-walk-floor-uneven",
+      "robot": "booster-t1",
+      "sim": "gazebo",
+      "scenario": "walk-floor-uneven",
+      "config": "packaged:booster-t1/walk-floor-uneven",
+      "purpose": "Gazebo observation: Phase B real-world scenario (uneven floor on floor-uneven 0.1.0, release-qualification#56). Records the measured verdict without blocking last-passing promotion."
     }
   ],
   "exclusions": [
@@ -358,37 +982,37 @@
       "robot": "unitree-g1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.5 with livingproof-sim-gazebo 2.7.4."
+      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.6 with livingproof-sim-gazebo 2.9.4."
     },
     {
       "robot": "unitree-g1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; the remaining 19 packaged corner, round-trip, and Phase A/B real-world scenarios run in the observations lane."
     },
     {
       "robot": "unitree-go1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; the remaining 19 packaged corner, round-trip, and Phase A/B real-world scenarios run in the observations lane."
     },
     {
       "robot": "booster-t1",
       "sim": "mujoco",
       "scenario": "*",
-      "reason": "Only walk-hallway is in the passing baseline matrix; walk-corner-left, walk-corner-right, walk-hallway-turn-return, walk-hallway-backward-return, walk-corner-turn-return, and walk-corner-backward-return run in the observations lane."
+      "reason": "Only walk-hallway is in the passing baseline matrix; the remaining 19 packaged corner, round-trip, and Phase A/B real-world scenarios run in the observations lane."
     },
     {
       "robot": "unitree-go1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.5 with livingproof-sim-gazebo 2.7.4."
+      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.6 with livingproof-sim-gazebo 2.9.4."
     },
     {
       "robot": "booster-t1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; the 7 packaged hallway and corner scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.5 with livingproof-sim-gazebo 2.7.4."
+      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.6 with livingproof-sim-gazebo 2.9.4."
     }
   ]
 }
