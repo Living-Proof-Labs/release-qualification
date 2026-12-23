@@ -22,24 +22,24 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.9.5 image, which ships
-  # livingproof-robot 4.1.4 alongside livingproof-unitree-g1 5.4.0,
-  # livingproof-unitree-go1 4.4.0, and livingproof-booster-t1 4.4.0 (with packaged
-  # scenario configs), plus livingproof-scenario-parameters 5.4.7,
-  # livingproof-evaluator-scenario 2.6.2, livingproof-evaluator-health 2.2.0, livingproof-reporter 5.16.0,
+  # The stack under qualification: the released livingproof 17.9.6 image, which ships
+  # livingproof-robot 4.1.4 alongside livingproof-unitree-g1 5.6.0,
+  # livingproof-unitree-go1 4.6.1, and livingproof-booster-t1 4.6.0 (with packaged
+  # scenario configs), plus livingproof-scenario-parameters 5.6.0,
+  # livingproof-evaluator-scenario 2.7.0, livingproof-evaluator-health 2.2.0, livingproof-reporter 5.16.0,
   # livingproof-evaluator-mcp 2.14.6, livingproof-verifier 20.19.0, and
   # livingproof-results-github-actions 4.8.2.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.5@sha256:39f36cceb6960dbbf862c713b5a1b875982b07f48889872e06c3d0f760f3cdc6
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.6@sha256:f47e3babd139e9d05fbf78b58ae929d161b38b5e18498c7970db80438832ab2c
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
-  # livingproof-gazebo 17.9.5 image with the released
-  # livingproof-sim-gazebo 2.7.4 wheel overlaid.
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.5@sha256:9c3c2384bd0356fe67b102efd68a149c8ef0251ee33952017b4bc65b7897acf5
+  # livingproof-gazebo 17.9.6 image with the released
+  # livingproof-sim-gazebo 2.9.4 wheel overlaid.
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.6@sha256:04f1fd5bbe4a6884435ac5c2ce370a53bf3583d06695e10207802685eed10d56
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
-  GAZEBO_SIM_TAG: v2.7.4
-  GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.7.4-py3-none-any.whl
-  GAZEBO_SIM_WHEEL_SHA256: d8625f027e728055eb9521a8c29475f926c05258d2d9df44291295c0c41414af
-  GAZEBO_SIM_PACKAGE: livingproof-sim-gazebo=2.7.4
+  GAZEBO_SIM_TAG: v2.9.4
+  GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.4-py3-none-any.whl
+  GAZEBO_SIM_WHEEL_SHA256: b339ee5d83206490b9a6fa0bf89ee145e5a947cf41d2d11c98e09394ffbea70a
+  GAZEBO_SIM_PACKAGE: livingproof-sim-gazebo=2.9.4
 
 jobs:
   plan:
