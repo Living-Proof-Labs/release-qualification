@@ -1,7 +1,7 @@
 {
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
-    "robot": "unitree-g1@5.3.1",
+    "robot": "unitree-g1@5.4.0",
     "sim": "mujoco@9.3.23",
     "configuration": "playground",
     "scenario": "walk-hallway@0.2.0",
@@ -21,7 +21,7 @@
     },
     {
       "package": "livingproof-evaluator-health",
-      "version": "2.1.3"
+      "version": "2.2.0"
     }
   ]
 }
