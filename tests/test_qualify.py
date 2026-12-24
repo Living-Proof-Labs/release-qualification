@@ -430,7 +430,7 @@ class EvidenceAndRecordTests(RepositoryCopy):
         self.assertEqual(code, 0)
         record = json.loads(out.read_text(encoding="utf-8"))
         tags = {pin["action"]: pin["tag"] for pin in record["actions"]}
-        self.assertEqual(tags["Living-Proof-Labs/verify-action"], "v1.8.0")
+        self.assertEqual(tags["Living-Proof-Labs/verify-action"], "v2.0.15")
         self.assertEqual(tags["actions/download-artifact"], "v8.0.2")
         self.assertEqual(repo_check.check_last_passing(self.root), [])
         self.assertEqual(repo_check.check_repository(self.root), [])
