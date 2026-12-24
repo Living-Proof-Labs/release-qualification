@@ -189,7 +189,7 @@ class RepositoryScaffoldTests(unittest.TestCase):
             copy = self._copy_repo(Path(tmp))
             taskfile = copy / "Taskfile.yml"
             taskfile.write_text(
-                taskfile.read_text(encoding="utf-8").replace("v10.0.28", "v10.0.27"),
+                taskfile.read_text(encoding="utf-8").replace("v10.0.51", "v10.0.50"),
                 encoding="utf-8",
             )
             errors = repo_check.check_repository(copy)

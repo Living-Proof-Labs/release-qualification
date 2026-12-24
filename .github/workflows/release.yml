@@ -30,7 +30,7 @@ jobs:
       vars.RELEASES_ENABLED != 'false' && needs.verify.result == 'success'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@52da1cf84c31725d5965e24104433af6a81e653b # v1.5.25
 
   pages:
     needs: release

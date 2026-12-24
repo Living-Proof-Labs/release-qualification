@@ -2,8 +2,8 @@
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
     "name": "mock-mock",
-    "robot": "mock@4.1.4",
-    "sim": "mock@5.1.23"
+    "robot": "mock@4.1.5",
+    "sim": "mock@5.1.25"
   },
   "evaluators": [
     {

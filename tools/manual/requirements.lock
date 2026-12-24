@@ -31,25 +31,25 @@ jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
     # via jsonschema
-livingproof-evaluator-mcp==2.14.6 \
-    --hash=sha256:d45e31add0c9c69a66bc997989586dc2f32b24dcbca57141cffd74a0df2a116f \
-    --hash=sha256:f53d6ebbcc3f174042f6197ecea822d6d612233e18b350acac9ecdc7d9db8e03
+livingproof-evaluator-mcp==2.14.7 \
+    --hash=sha256:a80389010782dfe0958a6e572ca61e94c3bd73dcd138cb44c2acda8aa50434d4 \
+    --hash=sha256:e521277abab7cec7c5c667615ee703bf7d4184aeb8bc54711052b663b854d4b9
     # via -r tools/manual/requirements.in
-livingproof-reporter==5.16.0 \
-    --hash=sha256:5e035a93185c64433148cbcd6e313f0d58910058a0255ef795f70a75b89ec5d2 \
-    --hash=sha256:9d5803d8ae80377aec0cd78c372ef5b96fb856192266c9f27903710119f04f61
+livingproof-reporter==5.16.1 \
+    --hash=sha256:94ec1ff06ce2eaf43ca59fbe4463a3d3c219fa55e0673344a5a42fc69ea70198 \
+    --hash=sha256:b9d2408e929e7692bbead73c3bf5106838e4d0e337a7ae600e7580804f3cffe3
     # via -r tools/manual/requirements.in
-livingproof-results==4.10.5 \
-    --hash=sha256:6caba8f5dc8dd1c4e38b6c775268311df33cecec8a9088ae26a58155460d4338 \
-    --hash=sha256:a6f02527da7a8c285e9e27a12e2a2bb31ed79eb94bb6b87fce6e71bfe78ac025
+livingproof-results==4.10.6 \
+    --hash=sha256:403f158c1a7e7737b08256ae5cb17c8b0c3571ffca5117766cbfb1fdfac17adf \
+    --hash=sha256:eb0697b84ba8b09b211286cb9a88c50e2bca5bac08c4fdb7c258630ab0fbf268
     # via
     #   -r tools/manual/requirements.in
     #   livingproof-evaluator-mcp
     #   livingproof-reporter
     #   livingproof-results-github-actions
-livingproof-results-github-actions==4.8.2 \
-    --hash=sha256:1899d13f3bdf2950bb203392c765ba0e4c51c1733316cd2709ab00a7cac6e44c \
-    --hash=sha256:ccd61eeda94960d73b9ae2810d1fe4a966a1e2b277aa554bec37c39b3a926227
+livingproof-results-github-actions==4.8.3 \
+    --hash=sha256:e079b14293330de45dcabba4deb25c85544e726538d8b144aff97f3b2719af41 \
+    --hash=sha256:e81840ebedf74b239480a8ff3322053a078aa2a5be8880962e1d271eb8c52a22
     # via -r tools/manual/requirements.in
 markdown==3.11.4 \
     --hash=sha256:2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075 \
@@ -523,7 +523,7 @@ tomli==2.5.0 \
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
-    # via referencing
+    # via -r tools/manual/requirements.in
 zensical==0.1.5 \
     --hash=sha256:0b4e8a95f07e97bc15a8a869027f0fb493f7f8cb4f40737bd619ffe30f0226c2 \
     --hash=sha256:1645373b53c423519b24832c4b7d1bdbdc91c8cb2382b985d3f385f3adad2e8a \

@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Proposal-only Renovate configuration: inherits the organization batching preset for consumers, tracks digest-pinned runtime images in workflow env declarations, and disables automerge for all updates.",
   "extends": [
-    "github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/consumers#v10.0.46"
+    "github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/consumers#v10.0.51"
   ],
   "automerge": false,
   "platformAutomerge": false,

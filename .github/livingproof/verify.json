@@ -17,11 +17,11 @@
     },
     {
       "package": "livingproof-evaluator-scenario",
-      "version": "2.7.0"
+      "version": "2.7.1"
     },
     {
       "package": "livingproof-evaluator-health",
-      "version": "2.2.0"
+      "version": "2.2.2"
     }
   ]
 }

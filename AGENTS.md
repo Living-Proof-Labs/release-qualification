@@ -4,9 +4,9 @@
 
 Read and apply
 <!-- renovate: guidelines -->
-[collaboration-guidelines v10.0.28](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.28/AGENTS.md)
+[collaboration-guidelines v10.0.51](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.51/AGENTS.md)
 and its relevant procedures at that same tag before changing this repository.
-Resolved adoption commit: `8084b8c67004b020e63d3912f620c45c87e88d69`.
+Resolved adoption commit: `6a9abaac7583f7c47083f9967cd73a3e90777328`.
 
 The release guidelines for this repository (when to qualify, what a qualified
 set is, who decides) are in [docs/release-guidelines.md](docs/release-guidelines.md).
@@ -31,7 +31,7 @@ deliberately, in a pull request.
   `Repository verification gate`. Exhaustive qualification matrices stay
   informational and outside the required gate.
 - **Dependency updates (override).** The shared
-  [dependency updates policy](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.28/docs/dependency-updates.md)
+  [dependency updates policy](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.51/docs/dependency-updates.md)
   automerges Renovate updates. This repository does not: versions are chosen
   deliberately. Renovate may open proposals with automerge off, or a
   contributor proposes by hand, and a person selects the candidate set for

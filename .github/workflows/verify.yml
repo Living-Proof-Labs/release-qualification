@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.0.20@sha256:57776df63d5dcadf39345d3fe7e6f6cb55b52fb5f2fd8761f7c24daeb90ff6b5
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.8@sha256:f2825840b1523a154b5765ec7a747ab517591e6598321967cf517984ccc00f40
 
 jobs:
   check:
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - name: Run mock verification
         id: verify
-        uses: Living-Proof-Labs/verify-action@fe40ac39bf38c1ab60ef175bed74a685cbc557b9 # v1.7.1
+        uses: Living-Proof-Labs/verify-action@c82c02332cccecd41748a7b90430c3556ba02ed5 # v2.0.15
         with:
           image: ${{ env.RUNTIME }}
           config: fixtures/smoke-mock-config.json
@@ -172,14 +172,14 @@ jobs:
           PYTHON
       - name: Save verification results artifact
         id: results
-        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
+        uses: Living-Proof-Labs/livingproof-results-github-actions@f19ae60177ee2cfd901c1d6c7161b454eb4b543b # v4.8.3
         with:
           source: ${{ runner.temp }}/smoke-results
           run-id: ${{ steps.verify.outputs.run_id }}
           retention-days: '14'
       - name: Assemble and upload smoke report
         id: report
-        uses: Living-Proof-Labs/report-action@a0260bd1b2977a5639f75582ba8594446ef95575 # v1.10.0
+        uses: Living-Proof-Labs/report-action@67efa3fc2f5e8b48eb3f2acf6635acc8eebf385c # v1.10.10
         with:
           target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
           image: ${{ env.RUNTIME }}
@@ -235,7 +235,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.action != 'closed'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@52da1cf84c31725d5965e24104433af6a81e653b # v1.5.25
 
   verification-gate:
     name: Repository verification gate
@@ -245,7 +245,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@049e243546506661989ad946daf71d0a637c10c8 # v1.5.15
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@52da1cf84c31725d5965e24104433af6a81e653b # v1.5.25
         with:
           needs: ${{ toJSON(needs) }}
           required-jobs: check, smoke, manual, release-candidate
