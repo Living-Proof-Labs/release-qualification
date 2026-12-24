@@ -55,7 +55,7 @@ tasks:
       - >-
         uv run --no-project --python 3.12
         --with livingproof-results==4.10.6
-        --with livingproof-results-github-actions==4.8.3
+        --with livingproof-results-github-actions==4.8.5
         --with livingproof-reporter==5.16.1
         python tools/workflow_history.py "{{.ROOT_DIR}}/artifacts/public-history-qualification"
     preconditions:

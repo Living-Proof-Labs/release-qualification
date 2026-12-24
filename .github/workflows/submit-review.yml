@@ -86,7 +86,7 @@ jobs:
 
       - name: Receive a review of a Qualify run
         if: steps.route.outputs.producer != 'draft-1'
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@be0dad998d35b379ba688666900b1763c849863a # v2.14.7
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
         with:
           public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports
           original-workflow: .github/workflows/qualify.yml
@@ -96,7 +96,7 @@ jobs:
       - name: Receive a review of a Draft 1 template-lane run
         id: draft_1
         if: steps.route.outputs.producer == 'draft-1'
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@be0dad998d35b379ba688666900b1763c849863a # v2.14.7
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
         with:
           original-workflow: .github/workflows/verify-and-report.yml
           site-prefix: livingproof-report-site-
