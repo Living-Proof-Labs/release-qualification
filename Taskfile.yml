@@ -3,7 +3,7 @@ version: '3'
 
 vars:
   # renovate: guidelines
-  GUIDELINES_VERSION: 'v10.0.28'
+  GUIDELINES_VERSION: 'v10.0.51'
 
 tasks:
   default:

@@ -4,7 +4,7 @@
 
 Read and apply
 <!-- renovate: guidelines -->
-[collaboration-guidelines v10.0.28](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.28/AGENTS.md)
+[collaboration-guidelines v10.0.51](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.51/AGENTS.md)
 and its relevant procedures at that same tag before changing this repository.
 Resolved adoption commit: `8084b8c67004b020e63d3912f620c45c87e88d69`.
 
