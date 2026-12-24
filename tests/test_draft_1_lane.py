@@ -15,31 +15,31 @@ TEMPLATE_WRAPPER = ROOT / "qualification/draft-1/submit-review.yml"
 CONFIG = ROOT / ".github/livingproof/verify.json"
 QUALIFY = ROOT / ".github/workflows/qualify.yml"
 
-RUNTIME_17_9_10 = (
-    "ghcr.io/living-proof-labs/livingproof:17.9.10"
-    "@sha256:3217a2aaf1644fe2dec33bd804423b6e5009032aed49481f2f1e95bf2bfa5f66"
+RUNTIME_17_9_12 = (
+    "ghcr.io/living-proof-labs/livingproof:17.9.12"
+    "@sha256:5a944bd1dab4eec029a6892f174ec2cc0adf4a2822ac6290354b365554b1ec25"
 )
-MCP_2_14_7 = "be0dad998d35b379ba688666900b1763c849863a"
-RESULTS_GITHUB_ACTIONS_4_8_3 = (
+MCP_2_14_9 = "dcc2f085fa3f53f7b3915231057f5f63e2960fc0"
+RESULTS_GITHUB_ACTIONS_4_8_5 = (
     "Living-Proof-Labs/livingproof-results-github-actions"
-    "@f19ae60177ee2cfd901c1d6c7161b454eb4b543b # v4.8.3"
+    "@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5"
 )
-PREPARE_REVIEW_HISTORY_2_14_7 = (
+PREPARE_REVIEW_HISTORY_2_14_9 = (
     "Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history"
-    "@be0dad998d35b379ba688666900b1763c849863a # v2.14.7"
+    "@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9"
 )
 
 
 class DraftOneLaneTests(unittest.TestCase):
     def test_lane_uses_released_runtime_without_package_overrides(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"RUNTIME: {RUNTIME_17_9_10}", text)
+        self.assertIn(f"RUNTIME: {RUNTIME_17_9_12}", text)
         for old_tag in ("livingproof:17.8.6", "livingproof:17.8.8", "livingproof:17.8.15", "livingproof:17.8.16"):
             self.assertNotIn(old_tag, text)
         for override in ("packages:", "verifier-version:", "reporter-version:", "results-version:"):
             self.assertNotIn(override, text)
         self.assertNotIn("livingproof install", text)
-        self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_3}", text)
+        self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_5}", text)
 
     def test_lane_pins_released_mcp_2_12_0_and_has_no_public_report_root(self) -> None:
         text = LANE.read_text(encoding="utf-8")
@@ -55,7 +55,7 @@ class DraftOneLaneTests(unittest.TestCase):
         verify = text.split("  verify-and-report:\n", 1)[1].split("  republish-reviewed-history:\n", 1)[0]
         republish = text.split("  republish-reviewed-history:\n", 1)[1]
         for job in (verify, republish):
-            self.assertEqual(job.count(f"uses: {PREPARE_REVIEW_HISTORY_2_14_7}"), 1)
+            self.assertEqual(job.count(f"uses: {PREPARE_REVIEW_HISTORY_2_14_9}"), 1)
             self.assertIn("output: ${{ runner.temp }}/draft-1-review-history", job)
             self.assertIn("image: ${{ env.RUNTIME }}", job)
             self.assertIn(
@@ -107,19 +107,19 @@ class DraftOneLaneTests(unittest.TestCase):
     def test_lane_config_matches_template_shape_with_shipped_versions(self) -> None:
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         self.assertNotIn("name", config["trial"])
-        self.assertEqual(config["trial"]["robot"], "unitree-g1@5.6.0")
-        self.assertEqual(config["trial"]["sim"], "mujoco@9.5.1")
+        self.assertEqual(config["trial"]["robot"], "unitree-g1@5.6.1")
+        self.assertEqual(config["trial"]["sim"], "mujoco@9.5.2")
         self.assertEqual(config["trial"]["scenario"], "walk-hallway@0.2.0")
         self.assertEqual(config["trial"]["world"], {"id": "hallway-open", "version": "0.2.0"})
         self.assertEqual(
             [(e["package"], e["version"]) for e in config["evaluators"]],
-            [("livingproof-evaluator-run", "3.2.2"), ("livingproof-evaluator-scenario", "2.7.1"), ("livingproof-evaluator-health", "2.2.3")],
+            [("livingproof-evaluator-run", "3.2.3"), ("livingproof-evaluator-scenario", "2.7.3"), ("livingproof-evaluator-health", "2.3.2")],
         )
 
     def test_receiver_routes_draft_1_runs_to_relative_intake_and_keeps_qualify_inputs(self) -> None:
         text = RECEIVER.read_text(encoding="utf-8")
         self.assertIn("if: steps.route.outputs.producer == 'draft-1'", text)
-        self.assertIn(f"human-evaluation-intake@{MCP_2_14_7} # v2.14.7", text)
+        self.assertIn(f"human-evaluation-intake@{MCP_2_14_9} # v2.14.9", text)
         draft = text.split("Receive a review of a Draft 1 template-lane run", 1)[1]
         self.assertNotIn("public-report-root", draft)
         for line in (
@@ -130,7 +130,7 @@ class DraftOneLaneTests(unittest.TestCase):
             self.assertIn(line, draft)
         qualify = text.split("Receive a review of a Qualify run", 1)[1].split("Receive a review of a Draft 1", 1)[0]
         for line in (
-            f"human-evaluation-intake@{MCP_2_14_7} # v2.14.7",
+            f"human-evaluation-intake@{MCP_2_14_9} # v2.14.9",
             "public-report-root: https://docs.livingprooflabs.com/release-qualification/docs/reports",
             "original-workflow: .github/workflows/qualify.yml",
             "site-prefix: qualification-report-site-",
@@ -143,18 +143,18 @@ class DraftOneLaneTests(unittest.TestCase):
         inputs = lambda t: t.split("    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertEqual(inputs(wrapper), inputs(receiver))
         self.assertNotIn("public-report-root:", wrapper)
-        self.assertIn(f"human-evaluation-intake@{MCP_2_14_7} # v2.14.7", wrapper)
+        self.assertIn(f"human-evaluation-intake@{MCP_2_14_9} # v2.14.9", wrapper)
         self.assertIn("original-workflow: .github/workflows/verify-and-report.yml", wrapper)
 
     def test_qualify_workflow_is_unchanged(self) -> None:
         # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
-        # move to a newer released RUNTIME (here livingproof 17.9.10).
+        # move to a newer released RUNTIME (here livingproof 17.9.12).
         qualify_text = QUALIFY.read_text(encoding="utf-8")
         self.assertIn(
-            f"RUNTIME: {RUNTIME_17_9_10}",
+            f"RUNTIME: {RUNTIME_17_9_12}",
             qualify_text,
         )
-        self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_3}", qualify_text)
+        self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_5}", qualify_text)
         self.assertNotIn("verify-and-report.yml", qualify_text)
         self.assertNotIn("draft-1-review-history", qualify_text)
 

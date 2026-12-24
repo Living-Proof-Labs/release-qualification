@@ -1,8 +1,8 @@
 {
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
-    "robot": "unitree-g1@5.6.0",
-    "sim": "mujoco@9.5.1",
+    "robot": "unitree-g1@5.6.1",
+    "sim": "mujoco@9.5.2",
     "configuration": "playground",
     "scenario": "walk-hallway@0.2.0",
     "world": {
@@ -13,15 +13,15 @@
   "evaluators": [
     {
       "package": "livingproof-evaluator-run",
-      "version": "3.2.2"
+      "version": "3.2.3"
     },
     {
       "package": "livingproof-evaluator-scenario",
-      "version": "2.7.1"
+      "version": "2.7.3"
     },
     {
       "package": "livingproof-evaluator-health",
-      "version": "2.2.3"
+      "version": "2.3.2"
     }
   ]
 }

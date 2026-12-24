@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Draft 1 submit-review.yml wrapper proposed for verification-report-template
 # (#42). Same workflow_dispatch inputs as the existing qualification wrapper;
-# calls the released v2.14.7 intake with no public-report-root, the template's
+# calls the released v2.14.9 intake with no public-report-root, the template's
 # producer workflow, a generic site prefix, and the shared report layout.
 # In release-qualification the live .github/workflows/submit-review.yml runs
 # exactly this intake call for runs saved by verify-and-report.yml.
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@be0dad998d35b379ba688666900b1763c849863a # v2.14.7
+      - uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/human-evaluation-intake@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
         with:
           original-workflow: .github/workflows/verify-and-report.yml
           site-prefix: livingproof-report-site-

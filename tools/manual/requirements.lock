@@ -31,9 +31,9 @@ jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
     # via jsonschema
-livingproof-evaluator-mcp==2.14.7 \
-    --hash=sha256:a80389010782dfe0958a6e572ca61e94c3bd73dcd138cb44c2acda8aa50434d4 \
-    --hash=sha256:e521277abab7cec7c5c667615ee703bf7d4184aeb8bc54711052b663b854d4b9
+livingproof-evaluator-mcp==2.14.9 \
+    --hash=sha256:4a46e4344694a7c89eebcc02c3188851a29e68af48d46a0437e3264dc4e1b627 \
+    --hash=sha256:8740d2ae4e6682480ffaad310a19d3e649c5b57a4f5e641f012bdcd7e4c8ace0
     # via -r tools/manual/requirements.in
 livingproof-reporter==5.16.1 \
     --hash=sha256:94ec1ff06ce2eaf43ca59fbe4463a3d3c219fa55e0673344a5a42fc69ea70198 \
@@ -47,9 +47,9 @@ livingproof-results==4.10.6 \
     #   livingproof-evaluator-mcp
     #   livingproof-reporter
     #   livingproof-results-github-actions
-livingproof-results-github-actions==4.8.3 \
-    --hash=sha256:e079b14293330de45dcabba4deb25c85544e726538d8b144aff97f3b2719af41 \
-    --hash=sha256:e81840ebedf74b239480a8ff3322053a078aa2a5be8880962e1d271eb8c52a22
+livingproof-results-github-actions==4.8.5 \
+    --hash=sha256:2e0d9d84467840e0c4966236e5595aa039d2a521dc2be2d05c3885f6b2c43e71 \
+    --hash=sha256:5efd08435ba5ee1d0682832d3dc0a3bffb36a9cc48c7be7a2d5d72846c9dc0cf
     # via -r tools/manual/requirements.in
 markdown==3.11.4 \
     --hash=sha256:2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075 \
@@ -523,7 +523,9 @@ tomli==2.5.0 \
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
-    # via -r tools/manual/requirements.in
+    # via
+    #   -r tools/manual/requirements.in
+    #   referencing
 zensical==0.1.5 \
     --hash=sha256:0b4e8a95f07e97bc15a8a869027f0fb493f7f8cb4f40737bd619ffe30f0226c2 \
     --hash=sha256:1645373b53c423519b24832c4b7d1bdbdc91c8cb2382b985d3f385f3adad2e8a \

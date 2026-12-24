@@ -89,8 +89,8 @@ class QualificationMatrixTests(unittest.TestCase):
                 "format": "livingproof-verifier-config/2.0.0",
                 "trial": {
                     "name": "mock-mock",
-                    "robot": "mock@4.1.5",
-                    "sim": "mock@5.1.26",
+                    "robot": "mock@4.1.6",
+                    "sim": "mock@5.1.27",
                 },
                 "evaluators": [
                     {
