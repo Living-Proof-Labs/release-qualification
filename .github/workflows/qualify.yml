@@ -33,13 +33,13 @@ env:
   RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.8@sha256:f2825840b1523a154b5765ec7a747ab517591e6598321967cf517984ccc00f40
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
   # livingproof-gazebo 17.9.8 image with the released
-  # livingproof-sim-gazebo 2.9.18 wheel overlaid.
+  # livingproof-sim-gazebo 2.9.21 wheel overlaid.
   GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.8@sha256:2b46ea0f83821cd97e157d5a7c5caed19355fc4988c735a2896b270e63d3c5d7
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
-  GAZEBO_SIM_TAG: v2.9.18
-  GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.18-py3-none-any.whl
-  GAZEBO_SIM_WHEEL_SHA256: 185d980aacf88e04b1043060b906ae3284aa34e30f3c29948039c3402a5fea82
-  GAZEBO_SIM_PACKAGE: livingproof-sim-gazebo=2.9.18
+  GAZEBO_SIM_TAG: v2.9.21
+  GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.21-py3-none-any.whl
+  GAZEBO_SIM_WHEEL_SHA256: b1c1e6f37e67d5b49e8154025042274ccb439bac495b7486d806fdc5dc1f73cf
+  GAZEBO_SIM_PACKAGE: livingproof-sim-gazebo=2.9.21
 
 jobs:
   plan:
