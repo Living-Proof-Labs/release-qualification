@@ -188,10 +188,15 @@ class RepositoryScaffoldTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             copy = self._copy_repo(Path(tmp))
             taskfile = copy / "Taskfile.yml"
-            taskfile.write_text(
-                taskfile.read_text(encoding="utf-8").replace("v10.0.51", "v10.0.50"),
-                encoding="utf-8",
+            original = taskfile.read_text(encoding="utf-8")
+            mutated, count = re.subn(
+                r"(GUIDELINES_VERSION: ')v\d+\.\d+\.\d+(')",
+                r"\g<1>v0.0.0\2",
+                original,
             )
+            self.assertEqual(count, 1)
+            self.assertNotEqual(mutated, original)
+            taskfile.write_text(mutated, encoding="utf-8")
             errors = repo_check.check_repository(copy)
             self.assertTrue(any("Guidelines tag mismatch" in err for err in errors), errors)
 

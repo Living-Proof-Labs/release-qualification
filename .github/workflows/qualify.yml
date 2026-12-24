@@ -22,19 +22,19 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.9.6 image, which ships
-  # livingproof-robot 4.1.4 alongside livingproof-unitree-g1 5.6.0,
+  # The stack under qualification: the released livingproof 17.9.10 image, which ships
+  # livingproof-robot 4.1.5 alongside livingproof-unitree-g1 5.6.0,
   # livingproof-unitree-go1 4.6.1, and livingproof-booster-t1 4.6.0 (with packaged
   # scenario configs), plus livingproof-scenario-parameters 5.6.0,
-  # livingproof-evaluator-scenario 2.7.0, livingproof-evaluator-health 2.2.0, livingproof-reporter 5.16.0,
-  # livingproof-evaluator-mcp 2.14.7, livingproof-verifier 20.19.0, and
+  # livingproof-evaluator-scenario 2.7.1, livingproof-evaluator-health 2.2.3, livingproof-reporter 5.16.1,
+  # livingproof-evaluator-mcp 2.14.7, livingproof-verifier 20.19.1, and
   # livingproof-results-github-actions 4.8.3.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.8@sha256:f2825840b1523a154b5765ec7a747ab517591e6598321967cf517984ccc00f40
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.10@sha256:3217a2aaf1644fe2dec33bd804423b6e5009032aed49481f2f1e95bf2bfa5f66
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
-  # livingproof-gazebo 17.9.8 image with the released
+  # livingproof-gazebo 17.9.10 image with the released
   # livingproof-sim-gazebo 2.9.25 wheel overlaid.
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.8@sha256:2b46ea0f83821cd97e157d5a7c5caed19355fc4988c735a2896b270e63d3c5d7
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.10@sha256:90a5e160f51ba64dcc0bc6db917ec7e28f30b857fb610f079112610fd398f09d
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
   GAZEBO_SIM_TAG: v2.9.25
   GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.25-py3-none-any.whl
@@ -447,7 +447,7 @@ jobs:
 
       - name: Pull the selected livingproof-gazebo image
         id: base-image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@4dce68d235b6fd2d55f09138e5622d7c32b038cb # v17.9.8
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@ca8330dfb5569ee153e5bf610b28d37723dddc52 # v17.9.10
         with:
           step: load-image
           image-ref: ${{ env.GAZEBO_RUNTIME }}
@@ -457,7 +457,7 @@ jobs:
       # Persist LIVINGPROOF_IMAGE_REF so provenance.image records the pinned Gazebo base digest.
       - name: Overlay the released Gazebo simulator wheel onto the image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@4dce68d235b6fd2d55f09138e5622d7c32b038cb # v17.9.8
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@ca8330dfb5569ee153e5bf610b28d37723dddc52 # v17.9.10
         with:
           step: prepare-image
           base-image: ${{ steps.base-image.outputs.image }}
@@ -470,13 +470,13 @@ jobs:
             /opt/livingproof/bin/python -c "import google.protobuf, gz.math7, gz.sim8; from livingproof_sim import ControlledSimulator, load_sim; sim = load_sim('gazebo'); print('protobuf', google.protobuf.__version__); assert not google.protobuf.__version__.startswith('3.'), google.protobuf.__version__; assert type(sim).__name__ == 'GazeboSimulator'; assert isinstance(sim, ControlledSimulator)"
 
       - name: Put the Gazebo image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@4dce68d235b6fd2d55f09138e5622d7c32b038cb # v17.9.8
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@ca8330dfb5569ee153e5bf610b28d37723dddc52 # v17.9.10
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
 
       - name: Require gazebo simulator in the prepared image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@4dce68d235b6fd2d55f09138e5622d7c32b038cb # v17.9.8
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@ca8330dfb5569ee153e5bf610b28d37723dddc52 # v17.9.10
         with:
           step: check-image
           image: ${{ steps.image.outputs.image }}
