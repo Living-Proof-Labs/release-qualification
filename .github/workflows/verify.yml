@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.12@sha256:5a944bd1dab4eec029a6892f174ec2cc0adf4a2822ac6290354b365554b1ec25
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.13@sha256:70d50ac17b5bdfc00d848012d5b3ad28d0d61e875ac810939a7d3f97a9881bfd
 
 jobs:
   check:
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - name: Run mock verification
         id: verify
-        uses: Living-Proof-Labs/verify-action@c82c02332cccecd41748a7b90430c3556ba02ed5 # v2.0.15
+        uses: Living-Proof-Labs/verify-action@ebc64bce94201ef0c9589e3a7c6b42a54ee64347 # v2.0.17
         with:
           image: ${{ env.RUNTIME }}
           config: fixtures/smoke-mock-config.json
@@ -172,14 +172,14 @@ jobs:
           PYTHON
       - name: Save verification results artifact
         id: results
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@d96c43882b2301967e711446b01bad7f7228d12e # v4.8.8
         with:
           source: ${{ runner.temp }}/smoke-results
           run-id: ${{ steps.verify.outputs.run_id }}
           retention-days: '14'
       - name: Assemble and upload smoke report
         id: report
-        uses: Living-Proof-Labs/report-action@67efa3fc2f5e8b48eb3f2acf6635acc8eebf385c # v1.10.10
+        uses: Living-Proof-Labs/report-action@fa69fd0958ca681b52a7ea645bbcbd6e3ebf7e9e # v1.10.13
         with:
           target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
           image: ${{ env.RUNTIME }}
@@ -235,7 +235,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.action != 'closed'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@52da1cf84c31725d5965e24104433af6a81e653b # v1.5.25
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@cfe2cd32696c6f6386d700c5a246bce4c6a59d8c # v1.5.27
 
   verification-gate:
     name: Repository verification gate
@@ -245,7 +245,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@52da1cf84c31725d5965e24104433af6a81e653b # v1.5.25
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@cfe2cd32696c6f6386d700c5a246bce4c6a59d8c # v1.5.27
         with:
           needs: ${{ toJSON(needs) }}
           required-jobs: check, smoke, manual, release-candidate
