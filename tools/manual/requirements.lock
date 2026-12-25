@@ -35,21 +35,21 @@ livingproof-evaluator-mcp==2.14.9 \
     --hash=sha256:4a46e4344694a7c89eebcc02c3188851a29e68af48d46a0437e3264dc4e1b627 \
     --hash=sha256:8740d2ae4e6682480ffaad310a19d3e649c5b57a4f5e641f012bdcd7e4c8ace0
     # via -r tools/manual/requirements.in
-livingproof-reporter==5.16.1 \
-    --hash=sha256:94ec1ff06ce2eaf43ca59fbe4463a3d3c219fa55e0673344a5a42fc69ea70198 \
-    --hash=sha256:b9d2408e929e7692bbead73c3bf5106838e4d0e337a7ae600e7580804f3cffe3
+livingproof-reporter==5.16.2 \
+    --hash=sha256:12e701beff32b19b803c6ef382476afef065dc27de1d200f791b14828c4fe459 \
+    --hash=sha256:346b6853ee4eba440d2a418d9f28c4811cf493e842c3aefdb6102d2bc0ea50b9
     # via -r tools/manual/requirements.in
-livingproof-results==4.10.6 \
-    --hash=sha256:403f158c1a7e7737b08256ae5cb17c8b0c3571ffca5117766cbfb1fdfac17adf \
-    --hash=sha256:eb0697b84ba8b09b211286cb9a88c50e2bca5bac08c4fdb7c258630ab0fbf268
+livingproof-results==4.10.8 \
+    --hash=sha256:5f8d516adf6a8350916fdcba4fdcf7ebe93a4245169d66224543bc323d528192 \
+    --hash=sha256:88a02910635ad63cdb3091211cc5b284563ffe4760c072630a74de9a8c6f2768
     # via
     #   -r tools/manual/requirements.in
     #   livingproof-evaluator-mcp
     #   livingproof-reporter
     #   livingproof-results-github-actions
-livingproof-results-github-actions==4.8.5 \
-    --hash=sha256:2e0d9d84467840e0c4966236e5595aa039d2a521dc2be2d05c3885f6b2c43e71 \
-    --hash=sha256:5efd08435ba5ee1d0682832d3dc0a3bffb36a9cc48c7be7a2d5d72846c9dc0cf
+livingproof-results-github-actions==4.8.8 \
+    --hash=sha256:5e4dfbc4807ff31800c5f2590b4b32e8cc2fd168028b008ea558ebabe3f92e43 \
+    --hash=sha256:adde3992d43099a2787b392eda4b4ddb4836d77e9dcabd2025b9e73834d9ed24
     # via -r tools/manual/requirements.in
 markdown==3.11.4 \
     --hash=sha256:2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075 \
@@ -523,9 +523,7 @@ tomli==2.5.0 \
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
-    # via
-    #   -r tools/manual/requirements.in
-    #   referencing
+    # via -r tools/manual/requirements.in
 zensical==0.1.5 \
     --hash=sha256:0b4e8a95f07e97bc15a8a869027f0fb493f7f8cb4f40737bd619ffe30f0226c2 \
     --hash=sha256:1645373b53c423519b24832c4b7d1bdbdc91c8cb2382b985d3f385f3adad2e8a \

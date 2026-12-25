@@ -51,7 +51,7 @@ jobs:
             python tools/public_history.py fixture "$RUNNER_TEMP/publication-fixtures" "$GITHUB_OUTPUT"
       - name: Save published-a
         id: save-0
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@d96c43882b2301967e711446b01bad7f7228d12e # v4.8.8
         with:
           source: ${{ runner.temp }}/publication-fixtures/published-a
           run-id: ${{ steps.fixture.outputs['published-a-run'] }}
@@ -59,7 +59,7 @@ jobs:
           retention-days: 7
       - name: Save pr-only
         id: save-1
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@d96c43882b2301967e711446b01bad7f7228d12e # v4.8.8
         with:
           source: ${{ runner.temp }}/publication-fixtures/pr-only
           run-id: ${{ steps.fixture.outputs['pr-only-run'] }}
@@ -67,7 +67,7 @@ jobs:
           retention-days: 7
       - name: Save main-no-publish
         id: save-2
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@d96c43882b2301967e711446b01bad7f7228d12e # v4.8.8
         with:
           source: ${{ runner.temp }}/publication-fixtures/main-no-publish
           run-id: ${{ steps.fixture.outputs['main-no-publish-run'] }}
@@ -75,7 +75,7 @@ jobs:
           retention-days: 7
       - name: Save published-d
         id: save-3
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@d96c43882b2301967e711446b01bad7f7228d12e # v4.8.8
         with:
           source: ${{ runner.temp }}/publication-fixtures/published-d
           run-id: ${{ steps.fixture.outputs['published-d-run'] }}
