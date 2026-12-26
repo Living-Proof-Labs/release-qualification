@@ -26,7 +26,7 @@ from zipfile import ZipFile
 
 from public_history import call, fixture
 
-ADAPTER_VERSION = "4.8.5"
+ADAPTER_VERSION = "4.8.9"
 ADAPTER_PARAMETERS = (
     "owner", "repo", "workflow", "output_dir", "token",
     "name_prefix", "limit", "include_pull_requests", "include_workflow_dispatch",
