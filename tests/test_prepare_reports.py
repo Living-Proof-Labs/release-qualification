@@ -76,6 +76,9 @@ class PrepareReportsTests(unittest.TestCase):
         patcher = mock.patch.object(prepare_reports, "tool", side_effect=lambda name: name)
         patcher.start()
         self.addCleanup(patcher.stop)
+        historical = mock.patch("historical_reviews.restore_reviewed_baselines", return_value=[])
+        historical.start()
+        self.addCleanup(historical.stop)
         self.addCleanup(self._tmp.cleanup)
 
     def _prepare(self, env: dict[str, str], tools: FakeTools | None = None) -> prepare_reports.History:
