@@ -31,10 +31,16 @@ rendering the manual:
 1. `livingproof-results-github-actions list` and `load` fetch the recent
    `livingproof-results-*` artifacts that the Qualify workflow saved on the
    default branch.
-2. `livingproof-evaluator-mcp`'s `review_history` overlays accepted review
+2. The recent selection stays at its configured limit (50 by default). A
+   retained accepted review outside that window restores only its exact,
+   verified original Qualify Results; these reviewed runs are additional
+   entries in the viewer, so existing direct and interactive report links work.
+   A missing or expired original is reported as unavailable during the build,
+   not replaced with a different run.
+3. `livingproof-evaluator-mcp`'s `review_history` overlays accepted review
    revisions and assembles them with `livingproof-reporter` into one static
    report viewer.
-3. The script places that viewer directly at `docs/reports/`, so
+4. The script places that viewer directly at `docs/reports/`, so
    `docs/reports/index.html` is the viewer, adds redirects under
    `docs/reports/history/` for the former address, and copies the last passing
    set beside it as `docs/reports/last-passing.json`. The build passes

@@ -136,6 +136,13 @@ def load_history(
     if not index_path.is_file():
         raise HistoryError("livingproof-results-github-actions load wrote no index.json")
     index = json.loads(index_path.read_text(encoding="utf-8"))
+    from historical_reviews import restore_reviewed_baselines
+
+    restored = restore_reviewed_baselines(
+        repository, results, [r["id"] for r in index.get("runs", [])], work, github_token(env),
+    )
+    if restored:
+        print(f"prepare_reports: restoring {len(restored)} retained reviewed historical run(s)")
     submission_workflow = f"https://github.com/{repository}/actions/workflows/{SUBMIT_REVIEW_WORKFLOW}"
     runner(
         [sys.executable, "-m", "livingproof_evaluator_mcp.review_history",
@@ -150,6 +157,10 @@ def load_history(
     viewer = work / "viewer"
     if not (viewer / "index.html").is_file():
         raise HistoryError("livingproof_evaluator_mcp.review_history wrote no index.html")
+    for run_id in restored:
+        run_path = viewer / "runs" / run_id / "run.json"
+        if not run_path.is_file() or json.loads(run_path.read_text(encoding="utf-8")).get("revision", 1) < 2:
+            raise HistoryError(f"historical reviewed run {run_id} was not overlaid with an accepted revision")
     for item in sorted(viewer.iterdir()):
         if item.name == LEGACY_VIEWER_DIR:
             raise HistoryError(f"the assembled viewer already contains a {LEGACY_VIEWER_DIR}/ directory")
