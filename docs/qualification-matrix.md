@@ -151,8 +151,9 @@ block and the `uses:` pins in the workflow hold it:
   `/opt/livingproof/pyvenv.cfg` so `gz.math7` and `gz.sim8` load without
   shadowing `/opt/livingproof`'s `protobuf`, and persists `LIVINGPROOF_IMAGE_REF`
   so `run.json` records the pinned Gazebo base image digest while
-  `provenance.simulator.name` records `gazebo`. `Verify` runs with
-  `media: 'false'` through the generated `PATH` wrapper; `Report` and
+  `provenance.simulator.name` records `gazebo`. `Verify` runs through
+  the generated `PATH` wrapper with trial media enabled (matching `verify-action`'s
+  default so Gazebo reports include WebM video replays); `Report` and
   `Attach review offer` assemble artifacts on `RUNTIME` (`livingproof:17.8.4`),
   and results publish to the qualification report history alongside MuJoCo;
 - the mock combination keeps `qualification/configs/mock-mock.json`, pinned to

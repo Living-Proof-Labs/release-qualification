@@ -515,7 +515,6 @@ jobs:
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
           config: ${{ steps.config.outputs.path }}
           output: ${{ runner.temp }}/livingproof-results
-          media: 'false'
 
       - name: Check observation evidence and integrity
         id: check_observation
