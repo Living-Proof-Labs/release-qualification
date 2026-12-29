@@ -22,18 +22,19 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.9.12 image, which ships
-  # livingproof-robot 4.1.6 alongside livingproof-unitree-g1 5.6.1,
-  # livingproof-unitree-go1 4.6.2, and livingproof-booster-t1 4.6.0 (with packaged
-  # scenario configs), plus livingproof-scenario-parameters 5.6.1,
-  # livingproof-evaluator-scenario 2.7.3, livingproof-evaluator-health 2.3.2, livingproof-reporter 5.16.1,
-  # livingproof-evaluator-mcp 2.14.9, livingproof-verifier 20.19.2, and
-  # livingproof-results-github-actions 4.8.5.
+  # The stack under qualification: the released livingproof 17.9.23 image, which ships
+  # livingproof-robot 4.1.10 alongside livingproof-unitree-g1 5.6.12,
+  # livingproof-unitree-go1 4.6.12, and livingproof-booster-t1 4.6.9 (with packaged
+  # scenario configs), plus livingproof-scenario-parameters 5.6.10,
+  # livingproof-evaluator-scenario 2.7.14, livingproof-evaluator-health 2.3.18, livingproof-reporter 5.16.9,
+  # livingproof-evaluator-mcp 2.14.19, livingproof-verifier 20.19.10, and
+  # livingproof-results-github-actions 4.8.16.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.12@sha256:5a944bd1dab4eec029a6892f174ec2cc0adf4a2822ac6290354b365554b1ec25
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.23@sha256:7587bfa809173a37f1d0c5cfdef88f78abbea2c02f39c84510c4c838b98704ca
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
   # livingproof-gazebo 17.9.12 image with the released
-  # livingproof-sim-gazebo 2.9.81 wheel overlaid.
+  # livingproof-sim-gazebo 2.9.81 wheel overlaid (livingproof-gazebo:17.9.23
+  # build failed in run 52556543616 / livingproof-sim-gazebo#221).
   GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.12@sha256:598b0f8b10017e946fef959b1eae2689e0aa2f62c4ab7896b6db850a949ed7cf
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
   GAZEBO_SIM_TAG: v2.9.81
