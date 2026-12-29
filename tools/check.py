@@ -497,6 +497,14 @@ def _check_observation_job(
                     f"{QUALIFY_WORKFLOW} {job_name} step {sname!r} invokes {action_prefix!r} outside gated step {expected_name!r}."
                 )
 
+    verify_body = step_body.get("Verify")
+    if verify_body is not None:
+        verify_clean = "\n".join(_strip_yaml_comment(ln) for ln in verify_body.splitlines())
+        if re.search(r"^\s+media:\s*['\"]?(?:false|0|no|off)['\"]?\s*$", verify_clean, re.I | re.M):
+            errors.append(
+                f"{QUALIFY_WORKFLOW} {job_name} Verify step must not disable trial media."
+            )
+
     check_name = "Check observation evidence and integrity"
     if check_name not in step_index:
         errors.append(f"{QUALIFY_WORKFLOW} {job_name} job must define step {check_name!r}.")

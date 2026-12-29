@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -878,6 +879,45 @@ class WorkflowWiringTests(RepositoryCopy):
         workflow.write_text(head + marker + tail.replace("fail-fast: false", "fail-fast: true", 1), encoding="utf-8")
         errors = repo_check.check_matrix(self.root)
         self.assertTrue(any("observe job must set fail-fast: false" in e for e in errors), errors)
+        workflow.write_text(text, encoding="utf-8")
+
+    def test_rejects_observation_verify_disabling_media(self) -> None:
+        workflow = self.root / ".github/workflows/qualify.yml"
+        text = workflow.read_text(encoding="utf-8")
+        self.assertEqual(repo_check.check_matrix(self.root), [])
+
+        for job_name in ("observe", "observe-gazebo"):
+            marker = f"\n  {job_name}:\n"
+            self.assertIn(marker, text)
+            head, rest = text.split(marker, 1)
+            next_job = re.search(r"\n  [A-Za-z0-9_-]+:\n", rest)
+            if next_job is not None:
+                job_body, tail = rest[: next_job.start()], rest[next_job.start() :]
+            else:
+                job_body, tail = rest, ""
+            verify_prefix = "      - name: Verify\n"
+            self.assertIn(verify_prefix, job_body)
+            before, after_verify = job_body.split(verify_prefix, 1)
+            next_step = after_verify.find("\n      - ")
+            self.assertNotEqual(next_step, -1)
+            verify_step = verify_prefix + after_verify[: next_step + 1]
+            rest_steps = after_verify[next_step + 1 :]
+
+            for bad_value in ("'false'", '"false"', "false", "'off'"):
+                with self.subTest(job=job_name, media=bad_value):
+                    mutated_step = verify_step + f"          media: {bad_value}\n"
+                    workflow.write_text(head + marker + before + mutated_step + rest_steps + tail, encoding="utf-8")
+                    errors = repo_check.check_matrix(self.root)
+                    self.assertTrue(
+                        any(f"{job_name} Verify step must not disable trial media" in e for e in errors),
+                        errors,
+                    )
+
+            with self.subTest(job=job_name, media="'true'"):
+                mutated_step = verify_step + "          media: 'true'\n"
+                workflow.write_text(head + marker + before + mutated_step + rest_steps + tail, encoding="utf-8")
+                self.assertEqual(repo_check.check_matrix(self.root), [])
+
         workflow.write_text(text, encoding="utf-8")
 
     def test_rejects_observe_publication_before_or_without_check_observation_gate(self) -> None:
