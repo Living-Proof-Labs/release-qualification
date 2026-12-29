@@ -8,7 +8,7 @@ verification-report-template will ship for MCP human review
 relative report paths, with no hardcoded public report root. It matches
 [verification-report-template#51](https://github.com/Living-Proof-Labs/verification-report-template/pull/51)
 and runs on the released `livingproof` 17.9.23 image
-(`ghcr.io/living-proof-labs/livingproof:17.9.23@sha256:5a944bd1dab4eec029a6892f174ec2cc0adf4a2822ac6290354b365554b1ec25`),
+(`ghcr.io/living-proof-labs/livingproof:17.9.23@sha256:7587bfa809173a37f1d0c5cfdef88f78abbea2c02f39c84510c4c838b98704ca`),
 which ships `livingproof-reporter` 5.16.9, `livingproof-evaluator-mcp` 2.14.19, `livingproof-verifier` 20.19.10, and
 `livingproof-results-github-actions` 4.8.16, with no package overrides.
 `qualify.yml` qualifies the same 17.9.23 image.
