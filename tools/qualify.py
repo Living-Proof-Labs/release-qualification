@@ -42,7 +42,31 @@ VERSION_RE = re.compile(r"^[0-9][0-9A-Za-z.!+_-]*$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 IMAGE_REF_RE = re.compile(r"^[^\s@]+@(sha256:[0-9a-f]{64})$")
-RUN_URL_RE = re.compile(r"^https://github\.com/[^/\s]+/[^/\s]+/actions/runs/([0-9]+)$")
+GITHUB_RUN_URL_RE = re.compile(
+    r"^https://github\.com/[^/\s?#]+/[^/\s?#]+/actions/runs/([0-9]+)\Z"
+)
+GITLAB_RUN_URL_RE = re.compile(
+    r"^https://"
+    r"(?P<host>[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::[0-9]+)?)"
+    r"/(?P<project>(?:(?!\.{1,2}(?:/|$)|-(?:/|$))[^/\s?#]+)"
+    r"(?:/(?:(?!\.{1,2}(?:/|$)|-(?:/|$))[^/\s?#]+))+)"
+    r"/-/(?P<kind>pipelines|jobs)/(?P<id>[0-9]+)\Z"
+)
+
+
+def parse_ci_run_url(url: str) -> tuple[str, str, str] | None:
+    """Parse a supported GitHub Actions or GitLab CI run URL into (provider, host, run_id)."""
+    gh_match = GITHUB_RUN_URL_RE.match(url)
+    if gh_match:
+        return ("github", "github.com", gh_match[1])
+    gl_match = GITLAB_RUN_URL_RE.match(url)
+    if gl_match:
+        host = gl_match.group("host")
+        if host.split(":", 1)[0].lower() == "github.com":
+            return None
+        return ("gitlab", host, gl_match.group("id"))
+    return None
 USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s@#]+)@([0-9a-f]{40})\s+#\s*(v\d+\.\d+\.\d+)\s*$")
 PYPI_RELEASE_URL = "https://pypi.org/pypi/{package}/{version}/json"
 
@@ -646,9 +670,10 @@ def check_observation(
     if not COMMIT_RE.match(commit):
         raise QualifyError(f"run.json provenance.commit {commit!r} must be a 40-character lowercase hex commit.")
     run_url = _require_nonempty_str(run, "provenance.ci_run_url")
-    if not RUN_URL_RE.match(run_url):
+    if parse_ci_run_url(run_url) is None:
         raise QualifyError(
-            f"run.json provenance.ci_run_url {run_url!r} must be a GitHub Actions run URL."
+            f"run.json provenance.ci_run_url {run_url!r} must be a GitHub Actions run URL "
+            "or a GitLab CI pipeline or job URL."
         )
     _require_nonempty_str(run, "provenance.image.ref")
     image_digest = _require_nonempty_str(run, "provenance.image.digest")
@@ -793,6 +818,12 @@ def build_evidence(run: dict, combination: dict, label: str, candidate: str, can
         raise QualifyError("Observation-lane evidence is recorded for baseline runs only.")
     if (label == "candidate") != bool(candidate):
         raise QualifyError("A candidate label needs the candidate spec, and a baseline label must not have one.")
+    ci_run_url = _require_nonempty_str(run, "provenance.ci_run_url")
+    if parse_ci_run_url(ci_run_url) is None:
+        raise QualifyError(
+            f"run.json provenance.ci_run_url {ci_run_url!r} must be a GitHub Actions run URL "
+            "or a GitLab CI pipeline or job URL."
+        )
     evaluators = run.get("evaluators") if isinstance(run.get("evaluators"), list) else []
     return {
         "format": EVIDENCE_FORMAT,
@@ -807,7 +838,7 @@ def build_evidence(run: dict, combination: dict, label: str, candidate: str, can
             "verifier_version": _require(run, "provenance.verifier_version"),
             "config_sha256": run.get("provenance", {}).get("config_sha256"),
             "commit": _require(run, "provenance.commit"),
-            "ci_run_url": _require(run, "provenance.ci_run_url"),
+            "ci_run_url": ci_run_url,
             "image": {
                 "ref": _require(run, "provenance.image.ref"),
                 "digest": _require(run, "provenance.image.digest"),
@@ -918,9 +949,17 @@ def validate_record(record: object) -> list[str]:
     if not isinstance(record.get("commit"), str) or not COMMIT_RE.match(record["commit"]):
         errors.append(f"{where} commit must be the full 40-character commit the run qualified.")
     run = record.get("run")
-    url_match = RUN_URL_RE.match(run.get("url", "")) if isinstance(run, dict) and isinstance(run.get("url"), str) else None
-    if not url_match or str(run.get("id")) != url_match[1]:
-        errors.append(f"{where} run must give the workflow run id and its https://github.com/.../actions/runs/ID URL.")
+    parsed_run = (
+        parse_ci_run_url(run.get("url", ""))
+        if isinstance(run, dict) and isinstance(run.get("url"), str)
+        else None
+    )
+    if not parsed_run or str(run.get("id")) != parsed_run[2]:
+        errors.append(
+            f"{where} run must give the workflow run id and its GitHub Actions run URL "
+            "(https://github.com/.../actions/runs/ID) or GitLab CI pipeline/job URL "
+            "(https://<host>/<project>/-/pipelines/ID or /-/jobs/ID)."
+        )
     image = record.get("image")
     ref_match = IMAGE_REF_RE.match(image.get("ref", "")) if isinstance(image, dict) and isinstance(image.get("ref"), str) else None
     if not ref_match or image.get("digest") != ref_match[1]:

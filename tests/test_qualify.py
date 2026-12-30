@@ -494,6 +494,103 @@ class CheckLastPassingTests(RepositoryCopy):
         errors = repo_check.check_repository(self.root)
         self.assertTrue(any("release-qualification-last-passing/1" in e for e in errors), errors)
 
+    def test_accepts_gitlab_pipeline_and_job_urls(self) -> None:
+        cases = (
+            ("456", "https://gitlab.com/living-proof-labs/verification-report-template/-/pipelines/456"),
+            ("789", "https://gitlab.com/living-proof-labs/sub/verification-report-template/-/jobs/789"),
+            ("42", "https://gitlab.example.com/team/robot-ci/-/pipelines/42"),
+        )
+        for run_id, url in cases:
+            with self.subTest(url=url):
+                record = self.valid_record()
+                record["run"] = {"id": run_id, "url": url}
+                self.assertEqual(self.write(record), [])
+
+    def test_rejects_unrelated_or_malformed_run_urls(self) -> None:
+        bad_urls = (
+            "https://example.com/run/123",
+            "http://gitlab.com/living-proof-labs/repo/-/pipelines/123",
+            "https://github.com/living-proof-labs/repo/-/pipelines/123",
+            "https://gitlab.com/single-segment/-/pipelines/123",
+            "https://gitlab.com/group/project/-/pipelines/abc",
+            "https://gitlab.com/group/project/-/pipelines/123?ref=main",
+            "https://gitlab.com/group/project/-/builds/123",
+        )
+        for url in bad_urls:
+            with self.subTest(url=url):
+                record = self.valid_record()
+                record["run"] = {"id": "123", "url": url}
+                errors = self.write(record)
+                self.assertTrue(any("run must give" in e for e in errors), errors)
+
+
+class CiRunUrlTests(RepositoryCopy):
+    def test_parse_ci_run_url_supported_and_rejected_urls(self) -> None:
+        self.assertEqual(
+            qualify.parse_ci_run_url(RUN_URL),
+            ("github", "github.com", "123"),
+        )
+        self.assertEqual(
+            qualify.parse_ci_run_url("https://gitlab.com/living-proof-labs/verification-report-template/-/pipelines/456"),
+            ("gitlab", "gitlab.com", "456"),
+        )
+        self.assertEqual(
+            qualify.parse_ci_run_url("https://gitlab.com/living-proof-labs/nested/project/-/jobs/789"),
+            ("gitlab", "gitlab.com", "789"),
+        )
+        self.assertEqual(
+            qualify.parse_ci_run_url("https://gitlab.internal:8443/robotics/ci/-/jobs/99"),
+            ("gitlab", "gitlab.internal:8443", "99"),
+        )
+        for bad in (
+            "https://example.com/run/1",
+            "http://gitlab.com/group/repo/-/pipelines/1",
+            "https://github.com/group/repo/-/pipelines/1",
+            "https://GitHub.com/group/repo/-/pipelines/1",
+            "https://gitlab.com/onlyproject/-/jobs/1",
+            "https://gitlab.com/group/repo/-/pipelines/notanint",
+            "https://gitlab.com/group/repo/-/pipelines/1#frag",
+            "https://gitlab.com/group/repo/-/pipelines/1\n",
+            "https://gitlab.com/group/-/pipelines/1",
+        ):
+            with self.subTest(url=bad):
+                self.assertIsNone(qualify.parse_ci_run_url(bad))
+
+    def test_build_record_accepts_gitlab_run_urls_and_rejects_unrelated_urls(self) -> None:
+        gitlab_pipeline = "https://gitlab.com/living-proof-labs/verification-report-template/-/pipelines/456"
+        evidence = [
+            qualify.build_evidence(
+                run_json(combo["id"], url=gitlab_pipeline),
+                combo,
+                "baseline",
+                "",
+                "",
+                BASE_VERIFIER,
+                BASE_PACKAGES,
+            )
+            for combo in self.combinations()
+        ]
+        workflow_text = "      - uses: actions/checkout@" + "1" * 40 + " # v4.4.0\n"
+        record = qualify.build_record(
+            self.root, evidence, workflow_text, RUNTIME, COMMIT, "456", gitlab_pipeline
+        )
+        self.assertEqual(record["run"], {"id": "456", "url": gitlab_pipeline})
+        self.assertEqual(qualify.validate_record(record), [])
+
+        combo = self.combinations()[0]
+        with self.assertRaisesRegex(
+            qualify.QualifyError, "GitHub Actions run URL or a GitLab CI pipeline or job URL"
+        ):
+            qualify.build_evidence(
+                run_json(combo["id"], url="https://example.com/run/1"),
+                combo,
+                "baseline",
+                "",
+                "",
+                BASE_VERIFIER,
+                BASE_PACKAGES,
+            )
+
 
 class ObservationTests(RepositoryCopy):
     def obs_combo(self) -> dict:
@@ -523,6 +620,22 @@ class ObservationTests(RepositoryCopy):
                 self.assertEqual(summary["verdict"], verdict)
                 self.assertEqual(summary["integrity_verdict"], "PASS")
                 self.assertEqual(len(summary["evaluators"]), 2)
+
+    def test_accepts_gitlab_pipeline_and_job_urls(self) -> None:
+        combo = self.obs_combo()
+        cfg = self.obs_config_file()
+        for url in (
+            "https://gitlab.com/living-proof-labs/verification-report-template/-/pipelines/456",
+            "https://gitlab.com/living-proof-labs/sub/verification-report-template/-/jobs/789",
+            "https://gitlab.example.com/team/robot-ci/-/jobs/42",
+        ):
+            with self.subTest(url=url):
+                run = self.obs_run(verdict="PASS", integrity="PASS", scenario_verdict="PASS")
+                run["provenance"]["ci_run_url"] = url
+                summary = qualify.check_observation(
+                    self.root, run, combo, config_file=cfg
+                )
+                self.assertEqual(summary["verdict"], "PASS")
 
     def test_rejects_observation_evidence_in_last_passing_record(self) -> None:
         combo = self.combinations()[0]
