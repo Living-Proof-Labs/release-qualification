@@ -1,6 +1,6 @@
 {
   "name": "Living Proof Labs release qualification",
-  "image": "ghcr.io/living-proof-labs/livingproof:17.9.29-development@sha256:45c78ce436229694d699a12dad3ffe66d72f622482f8bea349c8666d712564fb",
+  "image": "ghcr.io/living-proof-labs/livingproof:17.9.31-development@sha256:94c303ec4f492027544c6a73ed40dfe10db78c9485a2f2f590a577c969bc8d45",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
   "containerEnv": {
