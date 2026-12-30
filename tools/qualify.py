@@ -43,17 +43,16 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 IMAGE_REF_RE = re.compile(r"^[^\s@]+@(sha256:[0-9a-f]{64})$")
 GITHUB_RUN_URL_RE = re.compile(
-    r"^https://github\.com/[^/\s?#]+/[^/\s?#]+/actions/runs/([0-9]+)$"
+    r"^https://github\.com/[^/\s?#]+/[^/\s?#]+/actions/runs/([0-9]+)\Z"
 )
 GITLAB_RUN_URL_RE = re.compile(
     r"^https://"
-    r"(?P<host>(?!github\.com(?:[:/]|$))[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?P<host>[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::[0-9]+)?)"
     r"/(?P<project>(?:(?!\.{1,2}(?:/|$)|-(?:/|$))[^/\s?#]+)"
     r"(?:/(?:(?!\.{1,2}(?:/|$)|-(?:/|$))[^/\s?#]+))+)"
-    r"/-/(?P<kind>pipelines|jobs)/(?P<id>[0-9]+)$"
+    r"/-/(?P<kind>pipelines|jobs)/(?P<id>[0-9]+)\Z"
 )
-RUN_URL_RE = GITHUB_RUN_URL_RE
 
 
 def parse_ci_run_url(url: str) -> tuple[str, str, str] | None:
@@ -63,7 +62,10 @@ def parse_ci_run_url(url: str) -> tuple[str, str, str] | None:
         return ("github", "github.com", gh_match[1])
     gl_match = GITLAB_RUN_URL_RE.match(url)
     if gl_match:
-        return ("gitlab", gl_match.group("host"), gl_match.group("id"))
+        host = gl_match.group("host")
+        if host.split(":", 1)[0].lower() == "github.com":
+            return None
+        return ("gitlab", host, gl_match.group("id"))
     return None
 USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s@#]+)@([0-9a-f]{40})\s+#\s*(v\d+\.\d+\.\d+)\s*$")
 PYPI_RELEASE_URL = "https://pypi.org/pypi/{package}/{version}/json"

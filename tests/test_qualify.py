@@ -546,9 +546,11 @@ class CiRunUrlTests(RepositoryCopy):
             "https://example.com/run/1",
             "http://gitlab.com/group/repo/-/pipelines/1",
             "https://github.com/group/repo/-/pipelines/1",
+            "https://GitHub.com/group/repo/-/pipelines/1",
             "https://gitlab.com/onlyproject/-/jobs/1",
             "https://gitlab.com/group/repo/-/pipelines/notanint",
             "https://gitlab.com/group/repo/-/pipelines/1#frag",
+            "https://gitlab.com/group/repo/-/pipelines/1\n",
             "https://gitlab.com/group/-/pipelines/1",
         ):
             with self.subTest(url=bad):
@@ -576,7 +578,9 @@ class CiRunUrlTests(RepositoryCopy):
         self.assertEqual(qualify.validate_record(record), [])
 
         combo = self.combinations()[0]
-        with self.assertRaisesRegex(qualify.QualifyError, "GitHub Actions run URL"):
+        with self.assertRaisesRegex(
+            qualify.QualifyError, "GitHub Actions run URL or a GitLab CI pipeline or job URL"
+        ):
             qualify.build_evidence(
                 run_json(combo["id"], url="https://example.com/run/1"),
                 combo,
