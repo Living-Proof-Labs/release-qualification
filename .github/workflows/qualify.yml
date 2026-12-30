@@ -22,20 +22,20 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.9.26 image, which ships
+  # The stack under qualification: the released livingproof 17.9.27 image, which ships
   # livingproof-robot 4.1.11 alongside livingproof-unitree-g1 5.6.12,
   # livingproof-unitree-go1 4.6.13, and livingproof-booster-t1 4.6.9 (with packaged
   # scenario configs), plus livingproof-scenario-parameters 5.6.12,
-  # livingproof-evaluator-scenario 2.7.15, livingproof-evaluator-health 2.3.21, livingproof-reporter 5.16.11,
+  # livingproof-evaluator-scenario 2.7.15, livingproof-evaluator-health 2.3.23, livingproof-reporter 5.16.11,
   # livingproof-evaluator-mcp 2.14.20, livingproof-verifier 20.19.10, and
   # livingproof-results-github-actions 4.8.16.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.26@sha256:b2e6626043710ed62b10685b5c8dc2e6a652affe876e0774afce2d367698655e
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.27@sha256:e94d986e6ef8422a8fe813b0478d662f27bf7be560866c165281ea10713f511f
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
-  # livingproof-gazebo 17.9.26 image with the released
+  # livingproof-gazebo 17.9.27 image with the released
   # livingproof-sim-gazebo 2.9.160 wheel overlaid (livingproof#545 fixed by
-  # livingproof#546; livingproof 17.9.26 also ships livingproof-reporter 5.16.11).
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.26@sha256:24af03a67a03fca42d33297e7d2e18c18f2824cf549102e521122e2e680481c2
+  # livingproof#546; livingproof 17.9.27 locks livingproof-evaluator-health 2.3.23).
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.27@sha256:d6d29b8f32254ef48063494c44dc8d2e9ad26822d4831611f545cddab20e3ee6
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
   GAZEBO_SIM_TAG: v2.9.160
   GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.160-py3-none-any.whl
