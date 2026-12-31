@@ -27,7 +27,8 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        python "$GITHUB_WORKSPACE/tools/protected_reports.py" protect \
+        ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        python "$ACTION_REPO_ROOT/tools/protected_reports.py" protect \
           --last-passing "$GITHUB_WORKSPACE/qualification/last-passing.json" \
           --state "$RUNNER_TEMP/protected-reports.json"
 
@@ -39,7 +40,8 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        python "$GITHUB_WORKSPACE/tools/protected_reports.py" prepare \
+        ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        python "$ACTION_REPO_ROOT/tools/protected_reports.py" prepare \
           --state "$RUNNER_TEMP/protected-reports.json" \
           --previous-site https://docs.livingprooflabs.com/release-qualification/ \
           --work "$RUNNER_TEMP/versioned-reports-work"
@@ -66,7 +68,8 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        python "$GITHUB_WORKSPACE/tools/protected_reports.py" preview \
+        ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        python "$ACTION_REPO_ROOT/tools/protected_reports.py" preview \
           --state "$RUNNER_TEMP/protected-reports.json" \
           --work "$RUNNER_TEMP/versioned-reports-work"
 
@@ -89,13 +92,15 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        python3 "$GITHUB_WORKSPACE/tools/protected_reports.py" stop \
+        ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        python3 "$ACTION_REPO_ROOT/tools/protected_reports.py" stop \
           --work "$RUNNER_TEMP/versioned-reports-work"
 
     - name: Require every protected version
       shell: bash
       run: |
         set -euo pipefail
-        python3 "$GITHUB_WORKSPACE/tools/protected_reports.py" check \
+        ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        python3 "$ACTION_REPO_ROOT/tools/protected_reports.py" check \
           --state "$RUNNER_TEMP/protected-reports.json" \
           --reports "$GITHUB_WORKSPACE/artifacts/manual/html/reports"

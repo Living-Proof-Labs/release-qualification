@@ -60,11 +60,24 @@ jobs:
           version: ${{ steps.release.outputs.version }}
           release-tag: ${{ steps.release.outputs.tag }}
           source-commit: ${{ steps.release.outputs.commit }}
+      - name: Check out the workflow commit's local publishing action
+        if: steps.release.outputs.has-release == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .pages-workflow-head
+          sparse-checkout: |
+            .github/actions
+            tools
+          persist-credentials: false
       - name: Publish versioned qualification reports
         if: steps.release.outputs.has-release == 'true'
-        uses: ./.github/actions/publish-versioned-reports
+        uses: ./.pages-workflow-head/.github/actions/publish-versioned-reports
         with:
           mode: full
+      - name: Remove temporary workflow commit checkout
+        if: always()
+        run: rm -rf .pages-workflow-head
       - name: Assemble the release manual with open PR previews
         id: assemble
         if: steps.release.outputs.has-release == 'true'
