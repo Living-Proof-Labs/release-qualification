@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish versioned qualification reports
+description: Restore missing protected versions and publish reports with the shared report action.
+inputs:
+  mode:
+    description: full publishes complete reports; sample publishes a reduced sample.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install the released report publisher
+      shell: bash
+      run: |
+        set -euo pipefail
+        uv venv --python 3.12 "$RUNNER_TEMP/versioned-reports-venv"
+        uv pip install --python "$RUNNER_TEMP/versioned-reports-venv/bin/python" \
+          livingproof==17.9.33 \
+          livingproof-results==4.11.3 \
+          livingproof-results-github-actions==4.8.5 \
+          livingproof-reporter==5.21.0
+        echo "$RUNNER_TEMP/versioned-reports-venv/bin" >> "$GITHUB_PATH"
+
+    - name: Compute protected versions
+      id: protected
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        python "$GITHUB_WORKSPACE/tools/protected_reports.py" protect \
+          --last-passing "$GITHUB_WORKSPACE/qualification/last-passing.json" \
+          --state "$RUNNER_TEMP/protected-reports.json"
+
+    - name: Publish missing protected versions first
+      id: previous
+      if: inputs.mode == 'full'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        python "$GITHUB_WORKSPACE/tools/protected_reports.py" prepare \
+          --state "$RUNNER_TEMP/protected-reports.json" \
+          --previous-site https://docs.livingprooflabs.com/release-qualification/ \
+          --work "$RUNNER_TEMP/versioned-reports-work"
+
+    - name: Publish versioned reports
+      if: inputs.mode == 'full'
+      uses: Living-Proof-Labs/report-action@040f78f0da9bb312699c6318bfd450a44137a7c5 # v1.12.0
+      with:
+        versioned-workflow: Living-Proof-Labs/release-qualification:qualify.yml
+        output: artifacts/manual/html/reports
+        rolling-viewer: artifacts/manual/html/docs/reports
+        previous-site: ${{ steps.previous.outputs.previous-site }}
+        keep-versions: '3'
+        protect-versions: ${{ steps.protected.outputs.versions }}
+        compress-trial-data: 'true'
+        max-site-size-mb: '950'
+        upload-artifact: 'false'
+
+    - name: Prepare a reduced preview from stored results
+      id: preview
+      if: inputs.mode == 'sample'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        python "$GITHUB_WORKSPACE/tools/protected_reports.py" preview \
+          --state "$RUNNER_TEMP/protected-reports.json" \
+          --work "$RUNNER_TEMP/versioned-reports-work"
+
+    - name: Publish the versioned report preview
+      if: inputs.mode == 'sample'
+      uses: Living-Proof-Labs/report-action@040f78f0da9bb312699c6318bfd450a44137a7c5 # v1.12.0
+      with:
+        viewer-dir: ${{ steps.preview.outputs.preview-viewer }}
+        report-version: ${{ steps.preview.outputs.preview-version }}
+        output: artifacts/manual/html/reports
+        previous-site: ${{ steps.preview.outputs.previous-site }}
+        keep-versions: '3'
+        protect-versions: ${{ steps.protected.outputs.versions }}
+        compress-trial-data: 'true'
+        max-site-size-mb: '950'
+        upload-artifact: 'false'
+
+    - name: Stop serving restored reports
+      if: always()
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 "$GITHUB_WORKSPACE/tools/protected_reports.py" stop \
+          --work "$RUNNER_TEMP/versioned-reports-work"
+
+    - name: Require every protected version
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 "$GITHUB_WORKSPACE/tools/protected_reports.py" check \
+          --state "$RUNNER_TEMP/protected-reports.json" \
+          --reports "$GITHUB_WORKSPACE/artifacts/manual/html/reports"
