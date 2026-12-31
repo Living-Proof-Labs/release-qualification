@@ -9,7 +9,7 @@ is either named as an exclusion with a reason or not yet considered; the matrix
 never implies the full product of every robot, simulator and scenario.
 
 - Matrix: [qualification/matrix.json](../qualification/matrix.json)
-- Verifier configs: [qualification/configs/mock-mock.json](../qualification/configs/mock-mock.json) for mock; robot scenario slices use `packaged:<robot>/<scenario>` resolved from the installed robot packages inside the pinned runtime image
+- Verifier configs: [qualification/configs/g1-mujoco-private-catalog.json](../qualification/configs/g1-mujoco-private-catalog.json) for the private catalog; [qualification/configs/mock-mock.json](../qualification/configs/mock-mock.json) for mock; robot scenario slices use `packaged:<robot>/<scenario>` resolved from the installed robot packages inside the pinned runtime image
 - Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
 - Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
 
@@ -21,6 +21,7 @@ never implies the full product of every robot, simulator and scenario.
 | `g1-mujoco-walk-hallway` | unitree-g1 | mujoco | walk-hallway | First real slice. The same trial as the customer template's example config. |
 | `go1-mujoco-walk-hallway` | unitree-go1 | mujoco | walk-hallway | Go1 hallway walk from the released image. The same trial as the Go1 repository's verifier config. |
 | `t1-mujoco-walk-hallway` | booster-t1 | mujoco | walk-hallway | T1 hallway walk from the released image. The same trial as the T1 repository's verifier config. |
+| `g1-mujoco-private-catalog` | unitree-g1 | mujoco | private-walk-hallway | Private scenario and world files under `qualification/catalog/private-hallway/`, passed to the verifier by absolute path. Evidence requires the recorded copies and hashes to match those files and the scenario evaluator to pass ([livingproof-verifier#176](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/176)). |
 
 ## Observations
 

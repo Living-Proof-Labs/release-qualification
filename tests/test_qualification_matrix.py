@@ -78,7 +78,8 @@ class QualificationMatrixTests(unittest.TestCase):
         ids = [combo["id"] for combo in matrix["combinations"]]
         self.assertEqual(
             ids,
-            ["mock-mock", "g1-mujoco-walk-hallway", "go1-mujoco-walk-hallway", "t1-mujoco-walk-hallway"],
+            ["mock-mock", "g1-mujoco-walk-hallway", "go1-mujoco-walk-hallway", "t1-mujoco-walk-hallway",
+             "g1-mujoco-private-catalog"],
         )
 
     def test_mock_config_matches_image_versions(self) -> None:
@@ -102,9 +103,9 @@ class QualificationMatrixTests(unittest.TestCase):
             },
         )
 
-    def test_only_mock_config_is_checked_in_and_robot_slices_use_packaged_refs(self) -> None:
+    def test_checked_in_configs_and_packaged_robot_slices(self) -> None:
         config_files = sorted(p.name for p in (ROOT / "qualification/configs").iterdir())
-        self.assertEqual(config_files, ["mock-mock.json"])
+        self.assertEqual(config_files, ["g1-mujoco-private-catalog.json", "mock-mock.json"])
         matrix = json.loads((ROOT / MATRIX).read_text(encoding="utf-8"))
         self.assertEqual(
             matrix["evaluators"],
@@ -118,6 +119,8 @@ class QualificationMatrixTests(unittest.TestCase):
             self.assertNotIn("packages", combo)
             if combo["robot"] == "mock":
                 self.assertEqual(combo["config"], "qualification/configs/mock-mock.json")
+            elif combo["id"] == "g1-mujoco-private-catalog":
+                self.assertEqual(combo["config"], "qualification/configs/g1-mujoco-private-catalog.json")
             else:
                 self.assertEqual(combo["config"], f"packaged:{combo['robot']}/{combo['scenario']}")
 

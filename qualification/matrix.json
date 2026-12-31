@@ -37,6 +37,14 @@
       "scenario": "walk-hallway",
       "config": "packaged:booster-t1/walk-hallway",
       "purpose": "T1 hallway walk resolved from the packaged scenario config in livingproof-booster-t1 (livingproof 17.8.4 ships livingproof-booster-t1 4.2.0)."
+    },
+    {
+      "id": "g1-mujoco-private-catalog",
+      "robot": "unitree-g1",
+      "sim": "mujoco",
+      "scenario": "private-walk-hallway",
+      "config": "qualification/configs/g1-mujoco-private-catalog.json",
+      "purpose": "Private scenario and world delivered as repository files and loaded from absolute catalog paths (livingproof-verifier#176)."
     }
   ],
   "observations": [

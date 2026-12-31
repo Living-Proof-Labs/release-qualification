@@ -116,7 +116,7 @@ jobs:
             fi
             echo "path=$out_file" >> "$GITHUB_OUTPUT"
           else
-            echo "path=$CONFIG" >> "$GITHUB_OUTPUT"
+            python3 tools/qualify.py select-config --combination "$COMBINATION_JSON" --out "$RUNNER_TEMP/resolved-config/$COMBINATION_ID.json" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Verify

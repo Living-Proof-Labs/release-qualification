@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import hashlib
 import json
 import re
 import shutil
@@ -418,7 +419,29 @@ class EvidenceAndRecordTests(RepositoryCopy):
         evidence_dir = self.root / "evidence"
         for combo in self.combinations():
             run_path = self.root / f"{combo['id']}-run.json"
-            run_path.write_text(json.dumps(run_json(combo["id"])), encoding="utf-8")
+            run = run_json(combo["id"])
+            files = qualify.catalog_files(self.root, combo)
+            if files is not None:
+                private_dir = self.root / "private-run"
+                private_dir.mkdir()
+                run_path = private_dir / "run.json"
+                config = json.loads((self.root / combo["config"]).read_text(encoding="utf-8"))
+                trial = config["trial"]
+                scenario_id, scenario_version = trial["scenario"].rsplit("@", 1)
+                for kind, name, ident, version in (
+                    ("scenarios", "scenario", scenario_id, scenario_version),
+                    ("worlds", "world", trial["world"]["id"], trial["world"]["version"]),
+                ):
+                    data = files[kind].read_bytes()
+                    dest = private_dir / name / files[kind].name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(data)
+                    run[name] = {"id": ident, "version": version, "sha256": hashlib.sha256(data).hexdigest()}
+                run["evaluators"] = [
+                    {"id": "livingproof-scenario", "version": "2.8.4", "verdict": "PASS"},
+                    *[e for e in run.get("evaluators", []) if e.get("id") != "livingproof-scenario"],
+                ]
+            run_path.write_text(json.dumps(run), encoding="utf-8")
             code = qualify.main(["--root", str(self.root), "evidence", "--run-json", str(run_path),
                                  "--combination", json.dumps(combo), "--label", "baseline",
                                  "--verifier-version", BASE_VERIFIER, "--packages", BASE_PACKAGES,
