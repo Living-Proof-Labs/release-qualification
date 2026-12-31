@@ -17,7 +17,7 @@ runs:
           livingproof==17.9.33 \
           livingproof-results==4.11.3 \
           livingproof-results-github-actions==4.8.5 \
-          livingproof-reporter==5.20.0
+          livingproof-reporter==5.21.0
         echo "$RUNNER_TEMP/versioned-reports-venv/bin" >> "$GITHUB_PATH"
 
     - name: Compute protected versions
@@ -46,7 +46,7 @@ runs:
 
     - name: Publish versioned reports
       if: inputs.mode == 'full'
-      uses: Living-Proof-Labs/report-action@bf14166d6f35a72bb0d0df899637bb1e2a1afb30 # unreleased report-action pull request 71
+      uses: Living-Proof-Labs/report-action@5fd31b781bebf6009f036cd40dad0c53b20c66d9 # unreleased report-action pull request 71
       with:
         versioned-workflow: Living-Proof-Labs/release-qualification:qualify.yml
         output: artifacts/manual/html/reports
@@ -72,7 +72,7 @@ runs:
 
     - name: Publish the versioned report preview
       if: inputs.mode == 'sample'
-      uses: Living-Proof-Labs/report-action@bf14166d6f35a72bb0d0df899637bb1e2a1afb30 # unreleased report-action pull request 71
+      uses: Living-Proof-Labs/report-action@5fd31b781bebf6009f036cd40dad0c53b20c66d9 # unreleased report-action pull request 71
       with:
         viewer-dir: ${{ steps.preview.outputs.preview-viewer }}
         report-version: ${{ steps.preview.outputs.preview-version }}

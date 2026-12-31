@@ -75,6 +75,14 @@ and the workflow summary. If the protected versions and the newest version
 alone do not fit, publication fails. No protected version is removed and the
 limit is not raised automatically.
 
+### Links to pruned versions
+
+If you follow a link to a pruned version, such as `/reports/17.9.30/`, the site
+still returns HTTP 404. GitHub Pages serves the site-level `404.html` generated
+by the reporter, which says that this versioned report is no longer published
+and links to the `/reports/` list of currently published versions. This also
+applies to links from older template releases. Other missing pages still show the manual's original not-found content.
+
 Large JSON evidence, including trial data, is compressed in versioned reports
 and in the rolling viewer. Non-browser consumers must read
 `evidence-manifest.json` in the relevant report directory, for example
