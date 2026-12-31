@@ -179,9 +179,9 @@ jobs:
           retention-days: '14'
       - name: Assemble and upload smoke report
         id: report
-        uses: Living-Proof-Labs/report-action@67efa3fc2f5e8b48eb3f2acf6635acc8eebf385c # v1.10.10
+        uses: Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3 # v1.11.1
         with:
-          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
+          results-dir: ${{ steps.results.outputs.stage-dir }}
           image: ${{ env.RUNTIME }}
           output: ${{ runner.temp }}/smoke-report
           artifact-name: smoke-report-${{ github.run_id }}-${{ github.run_attempt }}
