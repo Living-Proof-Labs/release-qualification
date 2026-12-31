@@ -822,11 +822,12 @@ def is_missing_pinned_version(requirements: list[str], output: str) -> bool:
     if not pins:
         return False
     for pkg, version in re.findall(
-        r"there is no version of ([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s,;]+)",
+        r"there is no version of ([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s,;]+)",
         output,
         flags=re.IGNORECASE,
     ):
-        if pins.get(_normalize_package_name(pkg)) == version:
+        pinned = pins.get(_normalize_package_name(pkg))
+        if pinned is not None and pinned.lower() == version.rstrip(".)").lower():
             return True
     for pkg in re.findall(
         r"([A-Za-z0-9][A-Za-z0-9._-]*) was not found in the package registry",

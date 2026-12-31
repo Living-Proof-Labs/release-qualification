@@ -365,6 +365,13 @@ class InstallTests(unittest.TestCase):
             "your requirements are unsatisfiable.\n"
         )
         self.assertTrue(pr.is_missing_pinned_version(reqs, missing_version))
+        missing_with_extra = (
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because there is no version of livingproof-reporter[extra]==5.22.1 "
+            "and you require livingproof-reporter[extra]==5.22.1, we can conclude that "
+            "your requirements are unsatisfiable.\n"
+        )
+        self.assertTrue(pr.is_missing_pinned_version(reqs, missing_with_extra))
         missing_pkg = (
             "error: No solution found when resolving dependencies\n"
             "  cause: Because livingproof-reporter was not found in the package registry "
