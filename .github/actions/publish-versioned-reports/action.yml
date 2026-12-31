@@ -17,7 +17,7 @@ runs:
           livingproof==17.9.33 \
           livingproof-results==4.11.3 \
           livingproof-results-github-actions==4.8.5 \
-          livingproof-reporter==5.21.0
+          livingproof-reporter==5.22.1
         echo "$RUNNER_TEMP/versioned-reports-venv/bin" >> "$GITHUB_PATH"
 
     - name: Compute protected versions
