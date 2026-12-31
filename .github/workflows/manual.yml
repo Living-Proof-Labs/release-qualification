@@ -25,6 +25,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QUALIFICATION_HISTORY: required
+          # The main site carries every version; previews must not duplicate the archive.
+          QUALIFICATION_VERSIONED_REPORTS: disabled
         with:
           mode: preview
       - name: Publish individual manual checks

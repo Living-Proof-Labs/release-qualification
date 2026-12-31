@@ -43,6 +43,7 @@ tasks:
     cmds:
       - .venv-docs/bin/python tools/manual/prepare_reports.py
       - .venv-docs/bin/python tools/manual/build.py
+      - .venv-docs/bin/python -m livingproof_evaluator_mcp.versioned_reports --repo Living-Proof-Labs/release-qualification --workflow qualify.yml --site artifacts/manual/html --rolling-source docs/reports --previous-site https://docs.livingprooflabs.com/release-qualification/
 
   manual:verify:
     desc: Verify the built repository manual

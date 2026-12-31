@@ -13,6 +13,23 @@ every release, and whenever a Qualify run on `main` finishes. Earlier
 publications served the viewer under `docs/reports/history/`; that address now
 redirects to `docs/reports/index.html` and keeps `#run=` deep links.
 
+## Reports by livingproof version
+
+Each completed [Qualify](https://github.com/Living-Proof-Labs/release-qualification/actions/workflows/qualify.yml)
+run on the default branch is also published at
+`reports/<livingproof-version>/index.html` under the site root, for example
+`reports/17.9.33/index.html#run=<id>`. That index holds every saved case from
+that Qualify run. If the same version is qualified again, the newer completed
+main run replaces that version's report. The
+[rolling report history](reports/index.html) remains available for browsing.
+
+GitHub Pages replaces the whole site on each deployment.
+`livingproof-evaluator-mcp.versioned_reports` restores every earlier version
+from the previously published site and refuses to deploy if an earlier report
+cannot be restored. Large JSON evidence is stored compressed and decompressed by
+the browser; the rolling viewer reads identical evidence from the matching
+versioned report. Both changes keep the site within the GitHub Pages size limit.
+
 ## Last passing set
 
 [`qualification/last-passing.json`](../qualification/last-passing.json) is the
