@@ -313,11 +313,12 @@ class WorkflowTests(unittest.TestCase):
 
         positions = [
             action.index('tools/protected_reports.py" ' + command)
-            for command in ("protect", "prepare")
+            for command in ("install", "protect", "prepare")
         ]
         first_action = action.index("Living-Proof-Labs/report-action@")
         self.assertLess(positions[0], positions[1])
-        self.assertLess(positions[1], first_action)
+        self.assertLess(positions[1], positions[2])
+        self.assertLess(positions[2], first_action)
         self.assertLess(
             action.rindex("Living-Proof-Labs/report-action@"),
             action.index('tools/protected_reports.py" check'),
@@ -344,6 +345,140 @@ class WorkflowTests(unittest.TestCase):
             "livingproof_evaluator_mcp.versioned_reports",
             (ROOT / "Taskfile.yml").read_text(),
         )
+
+
+class InstallTests(unittest.TestCase):
+    def test_parses_exact_pins_and_detects_missing_version_only(self):
+        reqs = [
+            "livingproof==17.9.33",
+            "livingproof_reporter[extra]==5.22.1; python_version >= '3.12'",
+            "click>=8.0",
+        ]
+        self.assertEqual(
+            pr.parse_exact_pins(reqs),
+            {"livingproof": "17.9.33", "livingproof-reporter": "5.22.1"},
+        )
+        missing_version = (
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because there is no version of livingproof-reporter==5.22.1 "
+            "and you require livingproof-reporter==5.22.1, we can conclude that "
+            "your requirements are unsatisfiable.\n"
+        )
+        self.assertTrue(pr.is_missing_pinned_version(reqs, missing_version))
+        missing_with_extra = (
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because there is no version of livingproof-reporter[extra]==5.22.1 "
+            "and you require livingproof-reporter[extra]==5.22.1, we can conclude that "
+            "your requirements are unsatisfiable.\n"
+        )
+        self.assertTrue(pr.is_missing_pinned_version(reqs, missing_with_extra))
+        missing_pkg = (
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because livingproof-reporter was not found in the package registry "
+            "and you require livingproof-reporter==5.22.1, we can conclude that "
+            "your requirements are unsatisfiable.\n"
+        )
+        self.assertTrue(pr.is_missing_pinned_version(reqs, missing_pkg))
+        wrong_version = (
+            "  cause: Because there is no version of livingproof-reporter==9.9.9 "
+            "and you require livingproof-reporter==9.9.9.\n"
+        )
+        self.assertFalse(pr.is_missing_pinned_version(reqs, wrong_version))
+        conflict = (
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because livingproof-reporter==5.22.1 depends on "
+            "livingproof-results>=4.11.0 and you require livingproof-results==4.0.0.\n"
+        )
+        self.assertFalse(pr.is_missing_pinned_version(reqs, conflict))
+
+    def test_retries_missing_exact_pin_with_refresh_then_succeeds(self):
+        calls = []
+        sleeps = []
+        missing_stderr = (
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because there is no version of livingproof-reporter==5.22.1 "
+            "and you require livingproof-reporter==5.22.1, we can conclude that "
+            "your requirements are unsatisfiable.\n"
+        )
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            if len(calls) < 3:
+                return mock.Mock(returncode=1, stdout="", stderr=missing_stderr)
+            return mock.Mock(returncode=0, stdout="Installed 4 packages\n", stderr="")
+
+        pr.install_packages(
+            Path("/tmp/venv/bin/python"),
+            ["livingproof==17.9.33", "livingproof-reporter==5.22.1"],
+            attempts=4,
+            delays=(5.0, 10.0),
+            runner=fake_run,
+            sleeper=sleeps.append,
+        )
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sleeps, [5.0, 10.0])
+        for cmd in calls:
+            self.assertIn("--refresh", cmd)
+            self.assertIn("--python", cmd)
+
+    def test_fails_after_bounded_retries_when_version_stays_missing(self):
+        calls = []
+        sleeps = []
+        missing_stderr = (
+            "  cause: Because there is no version of livingproof-reporter==5.22.1 "
+            "and you require livingproof-reporter==5.22.1.\n"
+        )
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            return mock.Mock(returncode=1, stdout="", stderr=missing_stderr)
+
+        with self.assertRaises(pr.PublishError):
+            pr.install_packages(
+                Path("/tmp/venv/bin/python"),
+                ["livingproof-reporter==5.22.1"],
+                attempts=3,
+                delays=(1.0, 2.0),
+                runner=fake_run,
+                sleeper=sleeps.append,
+            )
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sleeps, [1.0, 2.0])
+
+    def test_fails_immediately_on_dependency_conflict(self):
+        calls = []
+        sleeps = []
+        conflict_stderr = (
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because livingproof-reporter==5.22.1 depends on "
+            "livingproof-results>=4.11.0 and you require livingproof-results==4.0.0.\n"
+        )
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            return mock.Mock(returncode=1, stdout="", stderr=conflict_stderr)
+
+        with self.assertRaises(pr.PublishError):
+            pr.install_packages(
+                Path("/tmp/venv/bin/python"),
+                ["livingproof-reporter==5.22.1", "livingproof-results==4.0.0"],
+                attempts=5,
+                delays=(1.0,),
+                runner=fake_run,
+                sleeper=sleeps.append,
+            )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sleeps, [])
+
+    def test_cli_install_subcommand_invokes_installer(self):
+        with mock.patch.object(
+            pr, "install_packages", side_effect=pr.PublishError("boom")
+        ) as mocked:
+            code = pr.main(
+                ["install", "--python", "/tmp/py", "--attempts", "2", "pkg==1.0.0"]
+            )
+        self.assertEqual(code, 1)
+        mocked.assert_called_once_with(Path("/tmp/py"), ["pkg==1.0.0"], attempts=2)
 
 
 if __name__ == "__main__":

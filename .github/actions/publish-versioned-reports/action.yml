@@ -12,8 +12,10 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+        ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
         uv venv --python 3.12 "$RUNNER_TEMP/versioned-reports-venv"
-        uv pip install --python "$RUNNER_TEMP/versioned-reports-venv/bin/python" \
+        python3 "$ACTION_REPO_ROOT/tools/protected_reports.py" install \
+          --python "$RUNNER_TEMP/versioned-reports-venv/bin/python" \
           livingproof==17.9.33 \
           livingproof-results==4.11.3 \
           livingproof-results-github-actions==4.8.5 \
