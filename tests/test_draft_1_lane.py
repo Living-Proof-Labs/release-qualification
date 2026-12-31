@@ -15,9 +15,9 @@ TEMPLATE_WRAPPER = ROOT / "qualification/draft-1/submit-review.yml"
 CONFIG = ROOT / ".github/livingproof/verify.json"
 QUALIFY = ROOT / ".github/workflows/qualify.yml"
 
-RUNTIME_17_9_32 = (
-    "ghcr.io/living-proof-labs/livingproof:17.9.32"
-    "@sha256:202b9aa875492e9bbd3bf657b8764c8dc0e67c5cb8c8799ca41c86372d25194a"
+RUNTIME_17_9_33 = (
+    "ghcr.io/living-proof-labs/livingproof:17.9.33"
+    "@sha256:6f8e5233f216990624d968a7d3d80f4775d78e0646a07e9a245fd9bb6d3be81c"
 )
 MCP_2_14_9 = "dcc2f085fa3f53f7b3915231057f5f63e2960fc0"
 RESULTS_GITHUB_ACTIONS_4_8_5 = (
@@ -33,7 +33,7 @@ PREPARE_REVIEW_HISTORY_2_14_9 = (
 class DraftOneLaneTests(unittest.TestCase):
     def test_lane_uses_released_runtime_without_package_overrides(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"RUNTIME: {RUNTIME_17_9_32}", text)
+        self.assertIn(f"RUNTIME: {RUNTIME_17_9_33}", text)
         for old_tag in ("livingproof:17.8.6", "livingproof:17.8.8", "livingproof:17.8.15", "livingproof:17.8.16"):
             self.assertNotIn(old_tag, text)
         for override in ("packages:", "verifier-version:", "reporter-version:", "results-version:"):
@@ -148,10 +148,10 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_qualify_workflow_is_unchanged(self) -> None:
         # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
-        # move to a newer released RUNTIME (here livingproof 17.9.32).
+        # move to a newer released RUNTIME (here livingproof 17.9.33).
         qualify_text = QUALIFY.read_text(encoding="utf-8")
         self.assertIn(
-            f"RUNTIME: {RUNTIME_17_9_32}",
+            f"RUNTIME: {RUNTIME_17_9_33}",
             qualify_text,
         )
         self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_5}", qualify_text)
