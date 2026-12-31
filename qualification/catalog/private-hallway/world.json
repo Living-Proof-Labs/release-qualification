@@ -1,5 +1,5 @@
 {
-  "format": "livingproof-world/0.1",
+  "format": "livingproof-world/0.4",
   "id": "private-hallway-open",
   "content_version": "0.1.0",
   "title": "Private open hallway",
@@ -229,5 +229,14 @@
     "method": "Authored by hand from the canonical tables of the referenced specification; no third-party assets.",
     "assets": []
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "traversals": [
+    {
+      "name": "forward",
+      "from": "entrance",
+      "start": "spawn-entrance",
+      "route": "passage-centreline",
+      "finish": "exit"
+    }
+  ]
 }
