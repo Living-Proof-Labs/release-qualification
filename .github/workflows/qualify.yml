@@ -22,15 +22,15 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.9.32 image, which ships
+  # The stack under qualification: the released livingproof 17.9.33 image, which ships
   # livingproof-robot 4.1.12 alongside livingproof-unitree-g1 5.6.13,
   # livingproof-unitree-go1 4.6.13, and livingproof-booster-t1 4.6.10 (with packaged
   # scenario configs), plus livingproof-scenario-parameters 5.6.13,
-  # livingproof-evaluator-scenario 2.8.4, livingproof-evaluator-health 2.3.28, livingproof-reporter 5.16.11,
+  # livingproof-evaluator-scenario 2.8.4, livingproof-evaluator-health 2.3.28, livingproof-reporter 5.17.0,
   # livingproof-evaluator-mcp 2.14.21, livingproof-verifier 20.22.2, and
   # livingproof-results-github-actions 4.8.16.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.32@sha256:202b9aa875492e9bbd3bf657b8764c8dc0e67c5cb8c8799ca41c86372d25194a
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.33@sha256:6f8e5233f216990624d968a7d3d80f4775d78e0646a07e9a245fd9bb6d3be81c
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
   # livingproof-gazebo 17.9.32 image with the released
   # livingproof-sim-gazebo 2.9.160 wheel overlaid (livingproof#545 fixed by
