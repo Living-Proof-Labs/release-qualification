@@ -1056,9 +1056,21 @@ def check_pages_workflows(root: Path) -> list[str]:
             (r"^\s{10}mode:\s*release\s*$", "must build the manual in release mode"),
             (r"^\s{10}preview-workflow:\s*verify\.yml\s*$", "must take previews from verify.yml"),
             (r"^\s{10}QUALIFICATION_HISTORY:\s*required\s*$", "must require the live report history"),
+            (r"^\s{10}ref:\s*\$\{\{\s*github\.sha\s*\}\}\s*$", "must check out github.sha for workflow-head local actions"),
+            (r"^\s{10}path:\s*\.pages-workflow-head\s*$", "must check out workflow-head local actions into .pages-workflow-head"),
+            (
+                r"^\s{8}uses:\s*\./\.pages-workflow-head/\.github/actions/publish-versioned-reports\s*$",
+                "must invoke publish-versioned-reports from .pages-workflow-head",
+            ),
         ):
             if not re.search(pattern, deployer, re.M):
                 errors.append(f"{PAGES_DEPLOYER} {message}.")
+        deployer_code = "\n".join(_strip_yaml_comment(line) for line in deployer.splitlines())
+        if re.search(r"^\s*(?:-\s*)?uses:\s*\./\.github/actions/", deployer_code, re.M):
+            errors.append(
+                f"{PAGES_DEPLOYER} must not invoke ./.github/actions/ from the checked-out release tag; "
+                "use .pages-workflow-head checked out at github.sha."
+            )
 
     release = read(".github/workflows/release.yml")
     if release is not None:

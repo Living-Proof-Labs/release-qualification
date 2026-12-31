@@ -300,9 +300,13 @@ class WorkflowTests(unittest.TestCase):
         action = (
             ROOT / ".github/actions/publish-versioned-reports/action.yml"
         ).read_text()
-        publish = pages.index("uses: ./.github/actions/publish-versioned-reports")
-        self.assertLess(pages.index("/build-manual@"), publish)
-        self.assertLess(publish, pages.index("/publish-pr-previews@"))
+        checkout_head = pages.index("path: .pages-workflow-head")
+        publish = pages.index("uses: ./.pages-workflow-head/.github/actions/publish-versioned-reports")
+        cleanup = pages.index("rm -rf .pages-workflow-head")
+        self.assertLess(pages.index("/build-manual@"), checkout_head)
+        self.assertLess(checkout_head, publish)
+        self.assertLess(publish, cleanup)
+        self.assertLess(cleanup, pages.index("/publish-pr-previews@"))
         self.assertLess(publish, pages.index("/deploy-pages@"))
         self.assertNotIn("continue-on-error", pages)
         self.assertNotIn("continue-on-error", action)

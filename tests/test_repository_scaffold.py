@@ -107,6 +107,12 @@ class RepositoryScaffoldTests(unittest.TestCase):
             ("          mode: release\n", "          mode: preview\n", "release mode"),
             ("          QUALIFICATION_HISTORY: required\n", "", "live report history"),
             ("on:\n  workflow_call:\n", "on:\n  workflow_call:\n  push:\n", "reusable only"),
+            ("          ref: ${{ github.sha }}\n", "          ref: refs/tags/v0.0.0\n", "check out github.sha"),
+            (
+                "        uses: ./.pages-workflow-head/.github/actions/publish-versioned-reports\n",
+                "        uses: ./.github/actions/publish-versioned-reports\n",
+                "must not invoke ./.github/actions/ from the checked-out release tag",
+            ),
         )
         for old, new, message in cases:
             with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
@@ -117,6 +123,34 @@ class RepositoryScaffoldTests(unittest.TestCase):
                 wf.write_text(text.replace(old, new, 1), encoding="utf-8")
                 errors = repo_check.check_repository(copy)
                 self.assertTrue(any(message in err for err in errors), errors)
+
+    def test_publish_versioned_reports_action_resolves_helper_from_action_path(self) -> None:
+        action = (ROOT / ".github/actions/publish-versioned-reports/action.yml").read_text(encoding="utf-8")
+        self.assertNotIn("$GITHUB_WORKSPACE/tools/protected_reports.py", action)
+        self.assertIn('ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"', action)
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / "release-workspace"
+            head = workspace / ".pages-workflow-head"
+            action_dir = head / ".github/actions/publish-versioned-reports"
+            tools_dir = head / "tools"
+            action_dir.mkdir(parents=True)
+            tools_dir.mkdir(parents=True)
+            shutil.copy2(ROOT / "tools/protected_reports.py", tools_dir / "protected_reports.py")
+            proc = subprocess.run(
+                [
+                    "bash",
+                    "-euo",
+                    "pipefail",
+                    "-c",
+                    'ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)" && '
+                    'python3 "$ACTION_REPO_ROOT/tools/protected_reports.py" --help >/dev/null',
+                ],
+                cwd=workspace,
+                env={"PATH": "/usr/bin:/bin:/usr/local/bin", "GITHUB_ACTION_PATH": str(action_dir)},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_rejects_preview_and_release_triggers_that_bypass_main(self) -> None:
         cases = (
