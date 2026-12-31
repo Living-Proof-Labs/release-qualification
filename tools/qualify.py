@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import importlib.metadata
 import json
 import re
@@ -247,6 +248,87 @@ def _default_load_scenario(robot_ep_name: str, scenario_id: str) -> dict:
         return load_scenario_config(robot_ep_name, scenario_id)
     except LookupError as exc:
         raise QualifyError(str(exc)) from exc
+
+
+def catalog_files(root: Path, combination: dict) -> dict[str, Path] | None:
+    """Return the private scenario and world files a checked-in config delivers, if any."""
+    config_ref = combination.get("config")
+    if not isinstance(config_ref, str) or config_ref.startswith(PACKAGED_CONFIG_PREFIX):
+        return None
+    doc = load_json(root / config_ref, f"config {config_ref}")
+    if not isinstance(doc, dict) or "catalog" not in doc:
+        return None
+    catalog = doc["catalog"]
+    if not isinstance(catalog, dict) or set(catalog) != {"scenarios", "worlds"}:
+        raise QualifyError(f"Config {config_ref} catalog must name 'scenarios' and 'worlds'.")
+    found: dict[str, Path] = {}
+    for kind, filename in (("scenarios", "parameters.json"), ("worlds", "world.json")):
+        entries = catalog[kind]
+        if not isinstance(entries, list) or len(entries) != 1 or not isinstance(entries[0], str):
+            raise QualifyError(f"Config {config_ref} catalog.{kind} must list one repository file.")
+        relative = Path(entries[0])
+        path = (root / relative).resolve()
+        if (relative.is_absolute() or not path.is_relative_to((root / "qualification").resolve())
+                or path.name != filename or not path.is_file()):
+            raise QualifyError(
+                f"Config {config_ref} catalog.{kind} must name an existing {filename} under qualification/; "
+                f"found {entries[0]!r}."
+            )
+        found[kind] = path
+    return found
+
+
+def select_config(root: Path, combination: dict, out: str) -> str:
+    """Return the config path for a checked-in combination, giving the verifier absolute catalog paths."""
+    root = root.resolve()
+    config_ref = combination.get("config")
+    if not isinstance(config_ref, str) or not config_ref:
+        raise QualifyError("Combination must specify a non-empty 'config' value.")
+    files = catalog_files(root, combination)
+    if files is None:
+        return config_ref
+    doc = resolve_config(root, combination)
+    doc["catalog"] = {kind: [str(path)] for kind, path in files.items()}
+    target = Path(out)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    return str(target)
+
+
+def check_catalog_evidence(root: Path, run_json: Path, run: dict, combination: dict) -> dict | None:
+    """Confirm a private-catalog run recorded the delivered files and the scenario evaluator graded it."""
+    files = catalog_files(root.resolve(), combination)
+    if files is None:
+        return None
+    config = load_json(root / combination["config"], "combination config")
+    trial = config["trial"]
+    scenario_id, scenario_version = trial["scenario"].rsplit("@", 1)
+    expected = {
+        "scenarios": ("scenario", "parameters.json", scenario_id, scenario_version),
+        "worlds": ("world", "world.json", trial["world"]["id"], trial["world"]["version"]),
+    }
+    recorded = {}
+    for kind, (name, filename, ident, version) in expected.items():
+        delivered = files[kind].read_bytes()
+        digest = hashlib.sha256(delivered).hexdigest()
+        copy_path = run_json.parent / name / filename
+        try:
+            actual = copy_path.read_bytes()
+        except OSError as exc:
+            raise QualifyError(f"Private catalog run has no recorded {name} copy {copy_path}: {exc}") from exc
+        entry = run.get(name) if isinstance(run.get(name), dict) else {}
+        if actual != delivered or (entry.get("id"), entry.get("version"), entry.get("sha256")) != (
+                ident, version, digest):
+            raise QualifyError(
+                f"Private catalog run did not record the delivered {name} {ident}@{version} "
+                f"(sha256 {digest}); run recorded {entry}."
+            )
+        recorded[name] = {"id": ident, "version": version, "sha256": digest}
+    evaluators = run.get("evaluators") if isinstance(run.get("evaluators"), list) else []
+    if not any(isinstance(e, dict) and e.get("id") == "livingproof-scenario"
+               and e.get("verdict") == "PASS" for e in evaluators):
+        raise QualifyError("Private catalog run was not graded PASS by livingproof-scenario.")
+    return recorded
 
 
 def resolve_config(
@@ -1024,6 +1106,10 @@ def main(argv: list[str] | None = None) -> int:
     p_res.add_argument("--combination", required=True, help="The matrix entry as JSON.")
     p_res.add_argument("--out", required=True, help="Output JSON path, or '-' to write to stdout.")
 
+    p_sel = sub.add_parser("select-config", help="Print the GitHub output naming the config for a checked-in matrix entry.")
+    p_sel.add_argument("--combination", required=True, help="The matrix entry as JSON.")
+    p_sel.add_argument("--out", required=True, help="Output path if the checked-in config needs absolute catalog paths.")
+
     p_ev = sub.add_parser("evidence", help="Write one combination's evidence JSON from its run.json.")
     p_ev.add_argument("--run-json", required=True)
     p_ev.add_argument("--combination", required=True, help="The matrix entry as JSON.")
@@ -1067,6 +1153,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "plan":
             sys.stdout.write(_github_outputs(plan(root, args.event, args.verifier_version, args.packages)))
+        elif args.command == "select-config":
+            try:
+                combination = json.loads(args.combination)
+            except json.JSONDecodeError as exc:
+                raise QualifyError(f"Combination is not valid JSON: {exc}") from exc
+            if not isinstance(combination, dict):
+                raise QualifyError("Combination must be a JSON object.")
+            sys.stdout.write(_github_outputs({"path": select_config(root, combination, args.out)}))
         elif args.command == "resolve-config":
             try:
                 combination = json.loads(args.combination)
@@ -1095,6 +1189,9 @@ def main(argv: list[str] | None = None) -> int:
             evidence = build_evidence(run, combination, args.label, args.candidate,
                                       args.candidate_wheel, args.verifier_version, args.packages,
                                       lane=args.lane)
+            catalog = check_catalog_evidence(root, Path(args.run_json), run, combination)
+            if catalog is not None:
+                evidence["run"]["catalog"] = catalog
             out = Path(args.out)
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
