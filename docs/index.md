@@ -38,8 +38,8 @@ decides.
    paths on released `livingproof` 17.9.6 with `prepare-review-history` v2.14.2; see
    [Draft 1 qualification lane](draft-1-qualification.md).
 6. **GitLab path (`Qualify GitLab path` workflow):** Reads and validates the
-   live run and report history produced by the GitLab template project on GitLab
-   Pages without copying runs across hosts; see
+   GitLab template project's Pages `index.json` plus the selected run and its
+   artifacts without copying runs across hosts; see
    [GitLab path qualification](gitlab-qualification.md).
 7. **Published manual (`Release` and `Publish manual` workflows):** Each
    release on `main` publishes its manual to

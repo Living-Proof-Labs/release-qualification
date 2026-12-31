@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Qualify a live GitLab CI verification run and Pages history without copying runs across hosts.
+"""Qualify a live GitLab CI verification run and Pages index without copying runs across hosts.
 
 Reads index.json and the selected run.json directly from the GitLab Pages site declared
-in a target JSON file (such as qualification/gitlab-template.json) and enforces the same
-run contract as the GitHub qualification matrix: verdict, commit, GitLab CI pipeline or
-job URL, digest-pinned image reference and matching digest, package versions, and
-evaluator verdicts.
+in a target JSON file (such as gitlab/template.json) and enforces the run contract:
+verdict, commit, GitLab CI pipeline or job URL, digest-pinned image reference and matching
+digest (plus version), package versions, evaluator verdicts, and optional full artifact
+size and SHA-256 verification.
 
 Commands:
   qualify   fetch and validate the live GitLab Pages run, optionally verifying all artifacts
@@ -43,18 +43,20 @@ TARGET_KEYS = (
     "purpose",
 )
 VALID_PACKAGE_SOURCES = ("image", "installed")
-TARGET_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+NO_VERDICT_PARTICIPATIONS = ("advisory", "instructional")
+TARGET_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 HOST_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
-    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::[0-9]+)?$"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::[0-9]+)?\Z"
 )
 PROJECT_PATH_RE = re.compile(
     r"^(?:(?!\.{1,2}(?:/|$)|-(?:/|$))[A-Za-z0-9_.-]+)"
-    r"(?:/(?:(?!\.{1,2}(?:/|$)|-(?:/|$))[A-Za-z0-9_.-]+))+$"
+    r"(?:/(?:(?!\.{1,2}(?:/|$)|-(?:/|$))[A-Za-z0-9_.-]+))+\Z"
 )
-RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 MAX_JSON_BYTES = 10 * 1024 * 1024
 MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
+MAX_TOTAL_ARTIFACT_BYTES = 256 * 1024 * 1024
 FETCH_TIMEOUT_SECONDS = 30
 USER_AGENT = "Living-Proof-Labs-Release-Qualification/1"
 
@@ -96,6 +98,8 @@ def validate_target(target: object) -> list[str]:
         value = target.get(key)
         if not isinstance(value, str) or not value.strip():
             errors.append(f"GitLab qualification target field {key!r} must be a non-empty string.")
+        elif value != value.strip():
+            errors.append(f"GitLab qualification target field {key!r} must not have leading or trailing whitespace.")
     if isinstance(target.get("id"), str) and not TARGET_ID_RE.match(target["id"]):
         errors.append(
             f"GitLab qualification target id {target['id']!r} must be lowercase words joined by '-'."
@@ -129,7 +133,7 @@ def load_target(path: Path) -> dict[str, str]:
     errors = validate_target(doc)
     if errors:
         raise GitLabQualifyError(" ".join(errors))
-    return {key: doc[key].strip().rstrip("/") if key == "pages_url" else doc[key].strip() for key in TARGET_KEYS}
+    return {key: doc[key].rstrip("/") if key == "pages_url" else doc[key] for key in TARGET_KEYS}
 
 
 def _safe_relative_path(raw: object, what: str) -> str:
@@ -144,6 +148,12 @@ def _safe_relative_path(raw: object, what: str) -> str:
     if normalized != raw or normalized.startswith("..") or normalized.startswith("/"):
         raise GitLabQualifyError(f"{what} {raw!r} must be normalized without parent traversal.")
     return normalized
+
+
+def _validate_run_id(raw: object, what: str) -> str:
+    if not isinstance(raw, str) or not raw or ".." in raw or not RUN_ID_RE.match(raw):
+        raise GitLabQualifyError(f"{what} {raw!r} must be a safe run ID (1-128 chars, no '..').")
+    return raw
 
 
 def _join_pages_url(base_url: str, rel_path: str) -> str:
@@ -169,8 +179,13 @@ class _SameOriginRedirectHandler(HTTPRedirectHandler):
 def fetch_bytes(url: str, *, max_bytes: int = MAX_JSON_BYTES, allowed_origin: str | None = None) -> bytes:
     """Fetch HTTPS bytes from one origin with bounded size and timeout."""
     parsed = urlsplit(url)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise GitLabQualifyError(f"Refusing non-HTTPS URL {url!r}.")
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        raise GitLabQualifyError(f"Refusing non-HTTPS or credentialed URL {url!r}.")
     if allowed_origin is not None:
         origin = urlsplit(allowed_origin)
         if parsed.scheme.lower() != origin.scheme.lower() or parsed.netloc.lower() != origin.netloc.lower():
@@ -212,11 +227,8 @@ def _parse_json_bytes(data: bytes, what: str) -> object:
 def _parse_iso_timestamp(raw: object, what: str) -> datetime:
     if not isinstance(raw, str) or not raw.strip():
         raise GitLabQualifyError(f"{what} must be a non-empty ISO-8601 timestamp.")
-    text = raw.strip()
-    if text.endswith("Z"):
-        text = text[:-1] + "+00:00"
     try:
-        dt = datetime.fromisoformat(text)
+        dt = datetime.fromisoformat(raw.strip())
     except ValueError as exc:
         raise GitLabQualifyError(f"{what} {raw!r} is not a valid ISO-8601 timestamp.") from exc
     if dt.tzinfo is None:
@@ -257,15 +269,28 @@ def validate_index(index: object, target: dict[str, str]) -> list[dict]:
         raise GitLabQualifyError(
             f"index.json count ({count!r}) does not match number of listed runs ({len(runs)})."
         )
+    more_available = index.get("more_available", False)
+    if type(more_available) is not bool:
+        raise GitLabQualifyError(
+            f"index.json more_available ({more_available!r}) must be a boolean."
+        )
+    limit = index.get("limit")
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise GitLabQualifyError(f"index.json limit ({limit!r}) must be a positive integer when set.")
+    if more_available:
+        if limit is None:
+            raise GitLabQualifyError("index.json must set a positive integer 'limit' when more_available is true.")
+        if count < limit:
+            raise GitLabQualifyError(
+                f"index.json reports more_available=true with count ({count}) < limit ({limit})."
+            )
     seen_ids: set[str] = set()
     rows: list[dict] = []
     for idx, row in enumerate(runs):
         where = f"index.json runs[{idx}]"
         if not isinstance(row, dict):
             raise GitLabQualifyError(f"{where} must be a JSON object.")
-        run_id = _require_str(row, "id", where)
-        if not RUN_ID_RE.match(run_id):
-            raise GitLabQualifyError(f"{where} id {run_id!r} contains unsafe characters.")
+        run_id = _validate_run_id(_require_str(row, "id", where), f"{where} id")
         if run_id in seen_ids:
             raise GitLabQualifyError(f"index.json repeats run id {run_id!r}.")
         seen_ids.add(run_id)
@@ -292,9 +317,7 @@ def validate_index(index: object, target: dict[str, str]) -> list[dict]:
 def select_run(rows: list[dict], run_id: str | None = None) -> dict:
     """Select an explicitly requested run or the most recent run in index.json."""
     if run_id is not None and run_id.strip():
-        wanted = run_id.strip()
-        if not RUN_ID_RE.match(wanted):
-            raise GitLabQualifyError(f"Requested run id {wanted!r} contains unsafe characters.")
+        wanted = _validate_run_id(run_id.strip(), "Requested run id")
         for row in rows:
             if row["id"] == wanted:
                 return row
@@ -319,8 +342,16 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
         raise GitLabQualifyError(
             f"GitLab run {run_id} recorded verdict {verdict!r}; only a PASS run passes qualification."
         )
+    if selected.get("verdict") is not None and selected["verdict"] != verdict:
+        raise GitLabQualifyError(
+            f"index.json verdict for {run_id} is {selected['verdict']!r}, but run.json reports {verdict!r}."
+        )
     started_at = _require_str(run, "started_at", "run.json")
-    _parse_iso_timestamp(started_at, "run.json started_at")
+    started_dt = _parse_iso_timestamp(started_at, "run.json started_at")
+    if started_dt != selected["started_dt"]:
+        raise GitLabQualifyError(
+            f"index.json started_at ({selected['started_at']!r}) disagrees with run.json ({started_at!r})."
+        )
 
     prov = run.get("provenance")
     if not isinstance(prov, dict):
@@ -336,17 +367,17 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
             f"run.json provenance.commit {commit!r} must be a 40-character lowercase hex commit."
         )
     ci_run_url = _require_str(prov, "ci_run_url", "run.json provenance")
-    parsed_ci = qualify.parse_ci_run_url(ci_run_url)
-    if parsed_ci is None or parsed_ci[0] != "gitlab":
+    ci_match = qualify.GITLAB_RUN_URL_RE.match(ci_run_url)
+    if ci_match is None or ci_match.group("host").split(":", 1)[0].lower() == "github.com":
         raise GitLabQualifyError(
             f"run.json provenance.ci_run_url {ci_run_url!r} must be a GitLab CI pipeline or job URL "
             "(https://<host>/<project>/-/pipelines/ID or /-/jobs/ID)."
         )
-    ci_match = qualify.GITLAB_RUN_URL_RE.match(ci_run_url)
-    assert ci_match is not None
-    ci_provider, ci_host, ci_run_id = parsed_ci
+    ci_provider = "gitlab"
+    ci_host = ci_match.group("host")
     ci_project = ci_match.group("project")
     ci_kind = ci_match.group("kind")
+    ci_run_id = ci_match.group("id")
     if ci_host.lower() != target["gitlab_host"].lower():
         raise GitLabQualifyError(
             f"run.json provenance.ci_run_url host is {ci_host!r}; expected {target['gitlab_host']!r}."
@@ -359,7 +390,12 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
     image = prov.get("image")
     if not isinstance(image, dict):
         raise GitLabQualifyError(
-            "run.json provenance.image must be an object containing a digest-pinned 'ref' and matching 'digest'."
+            "run.json provenance.image must be an object containing 'version', a digest-pinned 'ref', and matching 'digest'."
+        )
+    image_version = _require_str(image, "version", "run.json provenance.image")
+    if not qualify.VERSION_RE.match(image_version):
+        raise GitLabQualifyError(
+            f"run.json provenance.image.version {image_version!r} is not a valid version."
         )
     image_ref = image.get("ref")
     image_digest = image.get("digest")
@@ -377,19 +413,17 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
         raise GitLabQualifyError(
             f"run.json provenance.image.digest ({image_digest!r}) does not match ref digest ({ref_match.group(1)!r})."
         )
-    image_summary: dict[str, str] = {"ref": image_ref.strip(), "digest": image_digest}
-    if "version" in image:
-        image_version = _require_str(image, "version", "run.json provenance.image")
-        if not qualify.VERSION_RE.match(image_version):
-            raise GitLabQualifyError(
-                f"run.json provenance.image.version {image_version!r} is not a valid version."
-            )
-        image_summary["version"] = image_version
+    image_summary: dict[str, str] = {
+        "version": image_version,
+        "ref": image_ref.strip(),
+        "digest": image_digest,
+    }
 
     packages_raw = prov.get("packages")
     if not isinstance(packages_raw, list) or not packages_raw:
         raise GitLabQualifyError("run.json provenance.packages must be a non-empty list.")
     packages: list[dict[str, str]] = []
+    seen_packages: set[str] = set()
     for idx, pkg in enumerate(packages_raw):
         where = f"run.json provenance.packages[{idx}]"
         if not isinstance(pkg, dict):
@@ -397,6 +431,10 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
         dist = _require_str(pkg, "distribution", where)
         if not qualify.NAME_RE.match(dist):
             raise GitLabQualifyError(f"{where} distribution {dist!r} is not a valid package name.")
+        canon = qualify.canonical_name(dist)
+        if canon in seen_packages:
+            raise GitLabQualifyError(f"run.json provenance.packages repeats distribution {dist!r}.")
+        seen_packages.add(canon)
         version = _require_str(pkg, "version", where)
         if not qualify.VERSION_RE.match(version):
             raise GitLabQualifyError(f"{where} version {version!r} is not a valid version.")
@@ -405,6 +443,11 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
             raise GitLabQualifyError(
                 f"{where} source {source!r} must be one of {list(VALID_PACKAGE_SOURCES)}."
             )
+        if canon == qualify.VERIFIER_PACKAGE and version != verifier_version:
+            raise GitLabQualifyError(
+                f"run.json provenance.packages lists {dist}=={version}, "
+                f"which conflicts with provenance.verifier_version {verifier_version!r}."
+            )
         packages.append({"distribution": dist, "version": version, "source": source})
 
     evaluators_raw = run.get("evaluators")
@@ -412,6 +455,7 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
         raise GitLabQualifyError("run.json evaluators must be a non-empty list.")
     evaluators: list[dict[str, str | None]] = []
     seen_evals: set[str] = set()
+    graded_count = 0
     for idx, ev in enumerate(evaluators_raw):
         where = f"run.json evaluators[{idx}]"
         if not isinstance(ev, dict):
@@ -425,16 +469,16 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
             raise GitLabQualifyError(f"{where} version {ev_version!r} is not a valid version.")
         participation = ev.get("participation")
         ev_verdict = ev.get("verdict")
-        if participation == "advisory":
+        if participation in NO_VERDICT_PARTICIPATIONS:
             if ev_verdict is not None:
                 raise GitLabQualifyError(
-                    f"Advisory evaluator {ev_id!r} recorded verdict {ev_verdict!r}; expected null."
+                    f"{participation.capitalize()} evaluator {ev_id!r} recorded verdict {ev_verdict!r}; expected null."
                 )
             evaluators.append(
                 {
                     "id": ev_id,
                     "version": ev_version,
-                    "participation": "advisory",
+                    "participation": participation,
                     "verdict": None,
                 }
             )
@@ -443,7 +487,10 @@ def validate_gitlab_run(run: object, selected: dict, target: dict[str, str]) -> 
                 raise GitLabQualifyError(
                     f"Evaluator {ev_id!r} recorded verdict {ev_verdict!r}; expected 'PASS'."
                 )
+            graded_count += 1
             evaluators.append({"id": ev_id, "version": ev_version, "verdict": ev_verdict})
+    if graded_count == 0:
+        raise GitLabQualifyError("run.json must include at least one non-advisory PASS evaluator.")
 
     completed_at = prov.get("completed_at")
     if completed_at is not None:
@@ -483,6 +530,8 @@ def verify_run_artifacts(
         if not isinstance(entry, dict):
             raise GitLabQualifyError(f"{where} must be an object.")
         rel = _safe_relative_path(entry.get("path"), f"{where} path")
+        if rel == "run.json":
+            raise GitLabQualifyError(f"{where} path must not be 'run.json'.")
         if rel in seen_paths:
             raise GitLabQualifyError(f"run.json repeats artifact path {rel!r}.")
         seen_paths.add(rel)
@@ -494,9 +543,17 @@ def verify_run_artifacts(
         expected_size = entry.get("size_bytes")
         if type(expected_size) is not int or expected_size < 0:
             raise GitLabQualifyError(f"{where} size_bytes must be a non-negative integer.")
+        if expected_size > MAX_ARTIFACT_BYTES:
+            raise GitLabQualifyError(
+                f"Artifact {rel!r} declares {expected_size} bytes, exceeding per-artifact cap ({MAX_ARTIFACT_BYTES} bytes)."
+            )
+        if total_bytes + expected_size > MAX_TOTAL_ARTIFACT_BYTES:
+            raise GitLabQualifyError(
+                f"Declared artifacts exceed aggregate download cap ({MAX_TOTAL_ARTIFACT_BYTES} bytes)."
+            )
         url = _join_pages_url(pages_url, f"runs/{run_id}/{rel}")
         try:
-            data = fetcher(url, max_bytes=MAX_ARTIFACT_BYTES, allowed_origin=pages_url)
+            data = fetcher(url, max_bytes=expected_size, allowed_origin=pages_url)
         except GitLabQualifyError as exc:
             raise GitLabQualifyError(
                 f"Failed to verify artifact {rel!r}: {exc} "
@@ -546,6 +603,7 @@ def qualify_gitlab(
         verify_run_artifacts(run_doc, pages_url, checked["id"], fetch) if verify_artifacts else None
     )
     assert isinstance(index, dict)
+    more_available = index.get("more_available", False)
     record = {
         "format": RECORD_FORMAT,
         "target_id": target["id"],
@@ -574,7 +632,7 @@ def qualify_gitlab(
         "history": {
             "count": len(rows),
             "run_ids": [row["id"] for row in rows],
-            "more_available": bool(index.get("more_available", False)),
+            "more_available": more_available,
         },
         "artifacts_verified": artifacts_verified,
     }
@@ -589,6 +647,16 @@ def validate_record(record: object) -> list[str]:
     if not isinstance(record, dict) or record.get("format") != RECORD_FORMAT:
         return [f"GitLab qualification record must be an object with format {RECORD_FORMAT!r}."]
     errors: list[str] = []
+    pages_url = record.get("pages_url")
+    if isinstance(pages_url, str):
+        try:
+            pages_url = _validate_https_origin(pages_url, "GitLab qualification record pages_url")
+        except GitLabQualifyError as exc:
+            errors.append(str(exc))
+            pages_url = None
+    else:
+        errors.append("GitLab qualification record pages_url must be a non-empty https:// URL.")
+        pages_url = None
     run = record.get("run")
     if not isinstance(run, dict):
         errors.append("GitLab qualification record must contain a 'run' object.")
@@ -597,23 +665,49 @@ def validate_record(record: object) -> list[str]:
             errors.append(f"GitLab qualification record verdict must be PASS, got {run.get('verdict')!r}.")
         ci_url = run.get("ci_run_url")
         parsed_ci = qualify.parse_ci_run_url(ci_url) if isinstance(ci_url, str) else None
-        if not parsed_ci or parsed_ci[0] != "gitlab" or str(run.get("ci_run_id")) != parsed_ci[2]:
+        if (
+            not parsed_ci
+            or parsed_ci[0] != "gitlab"
+            or not isinstance(run.get("ci_run_id"), str)
+            or run["ci_run_id"] != parsed_ci[2]
+        ):
             errors.append("GitLab qualification record run.ci_run_url must be a matching GitLab CI URL.")
         if not isinstance(run.get("commit"), str) or not qualify.COMMIT_RE.match(run["commit"]):
             errors.append("GitLab qualification record run.commit must be a 40-char lowercase hex commit.")
+        run_id = run.get("id")
+        if pages_url is not None and isinstance(run_id, str) and run_id:
+            expected_report = f"{pages_url}/#run={run_id}"
+            if record.get("report_url") != expected_report:
+                errors.append(
+                    f"GitLab qualification record report_url must equal {expected_report!r}."
+                )
     image = record.get("image")
     ref_match = (
         qualify.IMAGE_REF_RE.match(image.get("ref", ""))
         if isinstance(image, dict) and isinstance(image.get("ref"), str)
         else None
     )
-    if not ref_match or image.get("digest") != ref_match.group(1):
-        errors.append("GitLab qualification record image must include a digest-pinned ref and matching digest.")
-    if not isinstance(record.get("report_url"), str) or "#run=" not in record["report_url"]:
-        errors.append("GitLab qualification record report_url must link directly to #run=<id>.")
+    if (
+        not ref_match
+        or image.get("digest") != ref_match.group(1)
+        or not isinstance(image.get("version"), str)
+        or not qualify.VERSION_RE.match(image["version"])
+    ):
+        errors.append(
+            "GitLab qualification record image must include a valid version, digest-pinned ref, and matching digest."
+        )
     history = record.get("history")
-    if not isinstance(history, dict) or type(history.get("count")) is not int or history["count"] < 1:
-        errors.append("GitLab qualification record history must record at least one run.")
+    if (
+        not isinstance(history, dict)
+        or type(history.get("count")) is not int
+        or history["count"] < 1
+        or not isinstance(history.get("run_ids"), list)
+        or len(history["run_ids"]) != history["count"]
+        or type(history.get("more_available")) is not bool
+    ):
+        errors.append(
+            "GitLab qualification record history must record a positive count matching run_ids and a boolean more_available."
+        )
     return errors
 
 
@@ -631,10 +725,10 @@ def render_summary_markdown(record: dict) -> str:
         f"- Report: {record['report_url']}",
         f"- GitLab CI {run['ci_run_kind'].rstrip('s')}: {run['ci_run_url']}",
         f"- Commit: `{run['commit']}`",
-        f"- Image: `{image['ref']}`",
+        f"- Image: `{image['ref']}` (version `{image['version']}`)",
         f"- Verifier: `{record['verifier_version']}`",
         f"- Packages recorded: {len(record['packages'])}",
-        f"- History runs live on GitLab Pages: {history['count']}",
+        f"- History entries in index.json: {history['count']}",
     ]
     artifacts = record.get("artifacts_verified")
     if artifacts is not None:
@@ -646,13 +740,13 @@ def render_summary_markdown(record: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Qualify a live GitLab CI verification run and Pages report history.",
-        epilog="Example: python3 tools/qualify_gitlab.py qualify --config qualification/gitlab-template.json --verify-artifacts --out artifacts/gitlab-record.json",
+        description="Qualify a live GitLab CI verification run and its Pages index.",
+        epilog="Example: python3 tools/qualify_gitlab.py qualify --config gitlab/template.json --verify-artifacts --out artifacts/gitlab-record.json",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p_qual = sub.add_parser("qualify", help="Fetch and validate the live GitLab Pages run.")
     p_qual.add_argument("--config", type=Path, required=True, help="Path to the GitLab target JSON.")
-    p_qual.add_argument("--run-id", default="", help="Optional specific run UUID (defaults to latest).")
+    p_qual.add_argument("--run-id", default="", help="Optional specific run ID (defaults to latest).")
     p_qual.add_argument(
         "--verify-artifacts",
         action="store_true",

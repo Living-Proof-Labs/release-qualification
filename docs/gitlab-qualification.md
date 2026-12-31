@@ -4,38 +4,47 @@
 
 This page describes the separate qualification path for runs produced on
 GitLab CI from released packages and container images. It is kept separate from
-the GitHub [qualification matrix](qualification-matrix.md) and stays outside the
-required `Repository verification gate`.
+the GitHub [qualification matrix](qualification-matrix.md) (including its
+directory layout, so edits to the GitLab target never trigger the GitHub
+matrix workflow) and stays outside the required `Repository verification gate`.
 
-- Target: [qualification/gitlab-template.json](../qualification/gitlab-template.json)
+- Target: [gitlab/template.json](../gitlab/template.json)
 - Tool: [tools/qualify_gitlab.py](../tools/qualify_gitlab.py)
 - Workflow: [.github/workflows/qualify-gitlab.yml](../.github/workflows/qualify-gitlab.yml)
 
 ## What it qualifies
 
 The check reads `index.json`, the selected `runs/<id>/run.json`, and every
-declared run artifact directly from the GitLab template project's live GitLab
-Pages site (`https://verification-report-template-6e3429.gitlab.io`). No run is
-copied from GitHub to GitLab or from GitLab to GitHub.
+declared artifact of that selected run directly from the GitLab template
+project's live GitLab Pages site
+(`https://verification-report-template-6e3429.gitlab.io`). No run is copied from
+GitHub to GitLab or from GitLab to GitHub.
 
-It enforces the same contract as GitHub qualification:
+It checks:
 
 1. `index.json` identifies the expected GitLab CI source (`gitlab-ci-artifacts`,
-   `living-proof-labs/templates/verification-report-template`, `main`) and lists
-   at least one run with a matching `count` and safe manifest path.
-2. `run.json` matches the selected run ID and records `verdict: "PASS"`.
+   `living-proof-labs/templates/verification-report-template`, `main`), lists at
+   least one run with a matching `count`, valid `more_available`/`limit` metadata,
+   safe run IDs, and safe manifest paths.
+2. `run.json` matches the selected run ID, `verdict: "PASS"`, and `started_at`
+   timestamp from `index.json`.
 3. `provenance.verifier_version` and `provenance.commit` (40-character
    lowercase hex) are valid.
 4. `provenance.ci_run_url` is a GitLab CI pipeline or job URL on the expected
    host and project path.
-5. `provenance.image` includes a digest-pinned `ref` (`IMAGE@sha256:<64 hex>`)
-   and a matching `digest` (plus a valid `version` when present).
-6. `provenance.packages` is non-empty and records valid distribution names,
-   versions, and sources (`image` or `installed`).
-7. `evaluators` is non-empty with unique IDs, valid versions, and `PASS` verdicts
-   (or `null` when `participation` is `advisory`).
-8. With `--verify-artifacts`, every declared artifact downloads from the same
-   origin and matches its recorded `size_bytes` and SHA-256 digest.
+5. `provenance.image` includes a valid `version`, a digest-pinned `ref`
+   (`IMAGE@sha256:<64 hex>`), and a matching `digest`.
+6. `provenance.packages` is non-empty with unique distribution names, valid
+   versions, sources (`image` or `installed`), and a `livingproof-verifier`
+   version matching `provenance.verifier_version` when listed.
+7. `evaluators` is non-empty with unique IDs, valid versions, at least one
+   non-advisory/non-instructional `PASS` evaluator, and `null` verdicts for
+   `advisory` or `instructional` entries.
+8. With `--verify-artifacts`, every declared artifact (excluding `run.json`)
+   downloads from the same origin within per-artifact (128 MiB) and aggregate
+   (256 MiB) caps and matches its recorded `size_bytes` and SHA-256 digest.
+   Compressed evidence (`evidence-manifest.json`) is not decoded yet; if
+   evidence compression is enabled on a target site, add decoding support here.
 
 When all checks pass, it writes a `release-qualification-gitlab-record/1` JSON
 record linking the GitLab pipeline or job URL and the direct GitLab Pages report
@@ -45,13 +54,14 @@ URL (`https://verification-report-template-6e3429.gitlab.io/#run=<id>`).
 
 - **Hosted:** run the **Qualify GitLab path** workflow on demand (optionally
   supplying a specific `run-id`). It also runs on pull requests that touch the
-  GitLab qualification files. It needs only `contents: read` and never touches
-  `qualification/last-passing.json` or GitHub Pages.
+  GitLab qualification files or `tools/qualify.py`. It needs only
+  `contents: read` and never touches `qualification/last-passing.json` or GitHub
+  Pages.
 - **Locally:**
 
 ```bash
 python3 tools/qualify_gitlab.py qualify \
-  --config qualification/gitlab-template.json \
+  --config gitlab/template.json \
   --verify-artifacts \
   --out artifacts/gitlab-qualification-record.json
 ```
