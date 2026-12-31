@@ -32,10 +32,10 @@ env:
   # No package overrides: the image carries the verifier and evaluators the config names.
   RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.33@sha256:6f8e5233f216990624d968a7d3d80f4775d78e0646a07e9a245fd9bb6d3be81c
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
-  # livingproof-gazebo 17.9.32 image with the released
+  # livingproof-gazebo 17.9.33 image with the released
   # livingproof-sim-gazebo 2.9.160 wheel overlaid (livingproof#545 fixed by
-  # livingproof#546; livingproof 17.9.32 locks livingproof-verifier 20.22.2 and livingproof-evaluator-health 2.3.28).
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.32@sha256:3cf711126190527e8ec147188e345c9d0d9e4a64e76f33bdbc17dbc214ccb2c6
+  # livingproof#546; livingproof 17.9.33 locks livingproof-verifier 20.22.2 and livingproof-evaluator-health 2.3.28).
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.33@sha256:d0b5adedf1471726f55a6bc3cf0f0b70a5c4955a21a3bd074d962783ebd6bbe0
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
   GAZEBO_SIM_TAG: v2.9.160
   GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.160-py3-none-any.whl
