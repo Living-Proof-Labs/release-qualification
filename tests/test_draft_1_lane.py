@@ -15,9 +15,9 @@ TEMPLATE_WRAPPER = ROOT / "qualification/draft-1/submit-review.yml"
 CONFIG = ROOT / ".github/livingproof/verify.json"
 QUALIFY = ROOT / ".github/workflows/qualify.yml"
 
-RUNTIME_17_9_31 = (
-    "ghcr.io/living-proof-labs/livingproof:17.9.31"
-    "@sha256:90a9205cf9ea87b10c3b130a1e66af0e8ca93791c2c07ca31d6cc7fe8e9aaf92"
+RUNTIME_17_9_32 = (
+    "ghcr.io/living-proof-labs/livingproof:17.9.32"
+    "@sha256:202b9aa875492e9bbd3bf657b8764c8dc0e67c5cb8c8799ca41c86372d25194a"
 )
 MCP_2_14_9 = "dcc2f085fa3f53f7b3915231057f5f63e2960fc0"
 RESULTS_GITHUB_ACTIONS_4_8_5 = (
@@ -33,7 +33,7 @@ PREPARE_REVIEW_HISTORY_2_14_9 = (
 class DraftOneLaneTests(unittest.TestCase):
     def test_lane_uses_released_runtime_without_package_overrides(self) -> None:
         text = LANE.read_text(encoding="utf-8")
-        self.assertIn(f"RUNTIME: {RUNTIME_17_9_31}", text)
+        self.assertIn(f"RUNTIME: {RUNTIME_17_9_32}", text)
         for old_tag in ("livingproof:17.8.6", "livingproof:17.8.8", "livingproof:17.8.15", "livingproof:17.8.16"):
             self.assertNotIn(old_tag, text)
         for override in ("packages:", "verifier-version:", "reporter-version:", "results-version:"):
@@ -113,7 +113,7 @@ class DraftOneLaneTests(unittest.TestCase):
         self.assertEqual(config["trial"]["world"], {"id": "hallway-open", "version": "0.2.0"})
         self.assertEqual(
             [(e["package"], e["version"]) for e in config["evaluators"]],
-            [("livingproof-evaluator-run", "3.2.7"), ("livingproof-evaluator-scenario", "2.7.16"), ("livingproof-evaluator-health", "2.3.28")],
+            [("livingproof-evaluator-run", "3.2.7"), ("livingproof-evaluator-scenario", "2.8.4"), ("livingproof-evaluator-health", "2.3.28")],
         )
 
     def test_receiver_routes_draft_1_runs_to_relative_intake_and_keeps_qualify_inputs(self) -> None:
@@ -148,10 +148,10 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_qualify_workflow_is_unchanged(self) -> None:
         # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
-        # move to a newer released RUNTIME (here livingproof 17.9.31).
+        # move to a newer released RUNTIME (here livingproof 17.9.32).
         qualify_text = QUALIFY.read_text(encoding="utf-8")
         self.assertIn(
-            f"RUNTIME: {RUNTIME_17_9_31}",
+            f"RUNTIME: {RUNTIME_17_9_32}",
             qualify_text,
         )
         self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_5}", qualify_text)

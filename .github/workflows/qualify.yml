@@ -22,20 +22,20 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.9.31 image, which ships
+  # The stack under qualification: the released livingproof 17.9.32 image, which ships
   # livingproof-robot 4.1.12 alongside livingproof-unitree-g1 5.6.13,
   # livingproof-unitree-go1 4.6.13, and livingproof-booster-t1 4.6.10 (with packaged
   # scenario configs), plus livingproof-scenario-parameters 5.6.13,
-  # livingproof-evaluator-scenario 2.7.16, livingproof-evaluator-health 2.3.28, livingproof-reporter 5.16.11,
-  # livingproof-evaluator-mcp 2.14.21, livingproof-verifier 20.20.1, and
+  # livingproof-evaluator-scenario 2.8.4, livingproof-evaluator-health 2.3.28, livingproof-reporter 5.16.11,
+  # livingproof-evaluator-mcp 2.14.21, livingproof-verifier 20.22.2, and
   # livingproof-results-github-actions 4.8.16.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.31@sha256:90a9205cf9ea87b10c3b130a1e66af0e8ca93791c2c07ca31d6cc7fe8e9aaf92
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.32@sha256:202b9aa875492e9bbd3bf657b8764c8dc0e67c5cb8c8799ca41c86372d25194a
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
-  # livingproof-gazebo 17.9.31 image with the released
+  # livingproof-gazebo 17.9.32 image with the released
   # livingproof-sim-gazebo 2.9.160 wheel overlaid (livingproof#545 fixed by
-  # livingproof#546; livingproof 17.9.31 locks livingproof-verifier 20.20.1 and livingproof-evaluator-health 2.3.28).
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.31@sha256:5d60ec2d310e03893e550d57c54edfa239e59d647403755671ea38cff0f870f0
+  # livingproof#546; livingproof 17.9.32 locks livingproof-verifier 20.22.2 and livingproof-evaluator-health 2.3.28).
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.32@sha256:3cf711126190527e8ec147188e345c9d0d9e4a64e76f33bdbc17dbc214ccb2c6
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
   GAZEBO_SIM_TAG: v2.9.160
   GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.160-py3-none-any.whl
