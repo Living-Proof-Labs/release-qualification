@@ -795,9 +795,113 @@ def preview(client: Any, state: dict[str, Any], work: Path) -> str:
     return start_server(root, work)
 
 
+INSTALL_RETRY_DELAYS = (15.0, 30.0, 45.0, 60.0, 60.0, 60.0)
+
+
+def _normalize_package_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def parse_exact_pins(requirements: list[str]) -> dict[str, str]:
+    """Return {normalized_package_name: version} for exact '==' pinned requirements."""
+    pins: dict[str, str] = {}
+    for requirement in requirements:
+        spec = requirement.split(";", 1)[0].strip()
+        match = re.fullmatch(
+            r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*==\s*([^=\s,;!~<>]+)",
+            spec,
+        )
+        if match:
+            pins[_normalize_package_name(match.group(1))] = match.group(2)
+    return pins
+
+
+def is_missing_pinned_version(requirements: list[str], output: str) -> bool:
+    """Return True when uv failed because an exact-pinned version is not yet on the index."""
+    pins = parse_exact_pins(requirements)
+    if not pins:
+        return False
+    for pkg, version in re.findall(
+        r"there is no version of ([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s,;]+)",
+        output,
+        flags=re.IGNORECASE,
+    ):
+        if pins.get(_normalize_package_name(pkg)) == version:
+            return True
+    for pkg in re.findall(
+        r"([A-Za-z0-9][A-Za-z0-9._-]*) was not found in the package registry",
+        output,
+        flags=re.IGNORECASE,
+    ):
+        if _normalize_package_name(pkg) in pins:
+            return True
+    return False
+
+
+def install_packages(
+    python: Path,
+    requirements: list[str],
+    *,
+    attempts: int = 7,
+    delays: tuple[float, ...] = INSTALL_RETRY_DELAYS,
+    runner: Any = subprocess.run,
+    sleeper: Any = time.sleep,
+) -> None:
+    """Install packages with uv while refreshing the index and retrying missing exact pins."""
+    if attempts < 1:
+        raise ValueError("attempts must be at least 1")
+    if not requirements:
+        raise ValueError("at least one requirement is needed")
+
+    command = [
+        "uv",
+        "pip",
+        "install",
+        "--refresh",
+        "--python",
+        str(python),
+        *requirements,
+    ]
+    for attempt in range(1, attempts + 1):
+        proc = runner(command, capture_output=True, text=True, check=False)
+        if proc.returncode == 0:
+            if proc.stdout:
+                sys.stdout.write(proc.stdout)
+            if proc.stderr:
+                sys.stderr.write(proc.stderr)
+            return
+
+        combined = "\n".join(part for part in (proc.stdout, proc.stderr) if part)
+        if attempt < attempts and is_missing_pinned_version(requirements, combined):
+            delay = delays[min(attempt - 1, len(delays) - 1)] if delays else 0.0
+            print(
+                f"Attempt {attempt}/{attempts} failed because a pinned package version "
+                f"is not yet visible in the index; refreshing and retrying in {delay:g}s.",
+                file=sys.stderr,
+                flush=True,
+            )
+            if delay > 0:
+                sleeper(delay)
+            continue
+
+        if proc.stdout:
+            sys.stdout.write(proc.stdout)
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+        raise PublishError(f"Package installation failed (exit code {proc.returncode}).")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    install = sub.add_parser(
+        "install",
+        help="Install pinned packages with index refresh and bounded retries for newly published versions.",
+    )
+    install.add_argument("--python", type=Path, required=True)
+    install.add_argument("--attempts", type=int, default=7)
+    install.add_argument("requirements", nargs="+")
 
     protect = sub.add_parser(
         "protect", help="Compute the complete protected version list."
@@ -829,7 +933,9 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
-        if args.command == "protect":
+        if args.command == "install":
+            install_packages(args.python, args.requirements, attempts=args.attempts)
+        elif args.command == "protect":
             state = compute_protected(Client(), args.last_passing)
             args.state.parent.mkdir(parents=True, exist_ok=True)
             args.state.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
