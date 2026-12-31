@@ -15,13 +15,13 @@ redirects to `docs/reports/index.html` and keeps `#run=` deep links.
 
 ## Reports by livingproof version
 
-Every completed [`ualify](https://github.com/Living-Proof-Labs/release-qualification/actions/workflows/qualify.yml)
+Every completed [Qualify](https://github.com/Living-Proof-Labs/release-qualification/actions/workflows/qualify.yml)
 run on the default branch also publishes its saved cases at
 `/reports/<livingproof-version>/` under the site root, for example
 `/reports/17.9.33/index.html#run=<id>`. The
 [rolling report history](reports/index.html) at `/docs/reports/` remains
 available for browsing, and versioned publishing preserves its index.
-`ualifying the same version again replaces that version's report.
+Qualifying the same version again replaces that version's report.
 
 The [Pages workflow](../.github/workflows/pages.yml) calls the shared
 `Living-Proof-Labs/report-action`, with `keep-versions` set to 3. This is the
@@ -33,9 +33,37 @@ pull requests, the latest tagged template release, stable versioned links in
 earlier tagged template releases, and
 [`qualification/last-passing.json`](../qualification/last-passing.json).
 
+### Which versions are protected
+
+Every publication recomputes the protection list. It protects:
+
+- qualification reports cited by open pull requests in
+  `verification-report-template`, so the evidence for proposed template releases
+  remains available during review;
+- qualification reports cited by the latest tagged
+  `verification-report-template` release, including the release notes, the
+  tagged files, and the pull requests included in that release, so the current
+  template release keeps its evidence; and
+- the version recorded in
+  [`qualification/last-passing.json`](../qualification/last-passing.json), the
+  most recent baseline in which every combination passed.
+
+This coverage keeps the reports that current and proposed template releases rely
+on, together with the last passing baseline. Protecting every version cited by
+every historical template release would exceed the site's 950 MB limit, because
+a complete qualification report for one version can take about 246 MB even with
+compression. Older tagged template releases remain protected only when they
+contain explicit links to versioned reports, such as
+`/reports/17.9.33/index.html`. Their legacy links to the rolling viewer do not
+protect a version. Once a version is no longer protected by any of these
+sources, later publications prune it when it falls outside `keep-versions` or
+outside the 950 MB size budget. The 950 MB limit does not change: if protected
+versions cannot fit, publication fails rather than removing protected evidence
+or raising the limit.
+
 The publisher carries earlier versions forward from the previously published
 site. If a protected version, such as 17.8.3 on the first publication, is
-missing, it first publishes that version from its stored `ualify results
+missing, it first publishes that version from its stored Qualify results
 without rerunning verification. If any protected version is still missing, or
 its stored results are incomplete, publication fails and the site is not
 deployed.
