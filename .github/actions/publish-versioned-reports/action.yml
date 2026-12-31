@@ -46,7 +46,7 @@ runs:
 
     - name: Publish versioned reports
       if: inputs.mode == 'full'
-      uses: Living-Proof-Labs/report-action@5fd31b781bebf6009f036cd40dad0c53b20c66d9 # unreleased report-action pull request 71
+      uses: Living-Proof-Labs/report-action@040f78f0da9bb312699c6318bfd450a44137a7c5 # v1.12.0
       with:
         versioned-workflow: Living-Proof-Labs/release-qualification:qualify.yml
         output: artifacts/manual/html/reports
@@ -72,7 +72,7 @@ runs:
 
     - name: Publish the versioned report preview
       if: inputs.mode == 'sample'
-      uses: Living-Proof-Labs/report-action@5fd31b781bebf6009f036cd40dad0c53b20c66d9 # unreleased report-action pull request 71
+      uses: Living-Proof-Labs/report-action@040f78f0da9bb312699c6318bfd450a44137a7c5 # v1.12.0
       with:
         viewer-dir: ${{ steps.preview.outputs.preview-viewer }}
         report-version: ${{ steps.preview.outputs.preview-version }}
