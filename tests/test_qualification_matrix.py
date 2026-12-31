@@ -305,66 +305,68 @@ class QualificationMatrixTests(unittest.TestCase):
         workflow = self.root / ".github/workflows/qualify.yml"
         original = workflow.read_text(encoding="utf-8")
         marker = "\n  observe:\n"
+        prep_marker = "\n  prepare-gazebo-wheel:\n"
         gz_marker = "\n  observe-gazebo:\n"
         head, observe = original.split(marker, 1)
-        observe_body, after_observe = observe.split(gz_marker, 1)
-        gazebo_body, tail = after_observe.split("\n  record:\n", 1)
+        observe_body, after_observe = observe.split(prep_marker, 1)
+        prep_body, after_prep = after_observe.split(gz_marker, 1)
+        gazebo_body, tail = after_prep.split("\n  record:\n", 1)
         for label, mutated, expected in (
             (
                 "qualify resolve-config",
-                head.replace("resolve-config", "true") + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                head.replace("resolve-config", "true") + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "qualify job must call 'tools/qualify.py resolve-config'",
             ),
             (
                 "qualify config output",
                 head.replace("config: ${{ steps.config.outputs.path }}", "config: ${{ matrix.config }}")
-                + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "qualify job must pass 'config: ${{ steps.config.outputs.path }}'",
             ),
             (
                 "observe resolve-config",
-                head + marker + observe_body.replace("resolve-config", "true") + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                head + marker + observe_body.replace("resolve-config", "true") + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "observe job must call 'tools/qualify.py resolve-config'",
             ),
             (
                 "observe config output",
                 head + marker + observe_body.replace("config: ${{ steps.config.outputs.path }}", "config: ${{ matrix.config }}")
-                + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "observe job must pass 'config: ${{ steps.config.outputs.path }}'",
             ),
             (
                 "observe --config-file",
-                head + marker + observe_body.replace("--config-file", "--unused") + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                head + marker + observe_body.replace("--config-file", "--unused") + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
                 "observe job must pass '--config-file' to check-observation",
             ),
             (
                 "observe-gazebo resolve-config",
-                head + marker + observe_body + gz_marker + gazebo_body.replace("resolve-config", "true") + "\n  record:\n" + tail,
+                head + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body.replace("resolve-config", "true") + "\n  record:\n" + tail,
                 "observe-gazebo job must call 'tools/qualify.py resolve-config'",
             ),
             (
                 "observe-gazebo --config-file",
-                head + marker + observe_body + gz_marker + gazebo_body.replace("--config-file", "--unused") + "\n  record:\n" + tail,
+                head + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body.replace("--config-file", "--unused") + "\n  record:\n" + tail,
                 "observe-gazebo job must pass '--config-file' to check-observation",
             ),
             (
                 "observe-gazebo wheel sha256",
-                head + marker + observe_body + gz_marker + gazebo_body.replace("GAZEBO_SIM_WHEEL_SHA256", "UNUSED") + "\n  record:\n" + tail,
+                head + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body.replace("GAZEBO_SIM_WHEEL_SHA256", "UNUSED") + "\n  record:\n" + tail,
                 "must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256",
             ),
             (
                 "observe-gazebo system-site-packages",
-                head + marker + observe_body + gz_marker + gazebo_body.replace("include-system-site-packages = true", "include-system-site-packages = false") + "\n  record:\n" + tail,
+                head + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body.replace("include-system-site-packages = true", "include-system-site-packages = false") + "\n  record:\n" + tail,
                 "must enable include-system-site-packages",
             ),
             (
                 "observe-gazebo image ref env",
-                head + marker + observe_body + gz_marker + gazebo_body.replace("LIVINGPROOF_IMAGE_REF=${{ env.GAZEBO_RUNTIME }}", "UNUSED=1") + "\n  record:\n" + tail,
+                head + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body.replace("LIVINGPROOF_IMAGE_REF=${{ env.GAZEBO_RUNTIME }}", "UNUSED=1") + "\n  record:\n" + tail,
                 "must persist LIVINGPROOF_IMAGE_REF for provenance",
             ),
             (
                 "missing observe-gazebo job",
-                head + marker + observe_body + "\n  record:\n" + tail,
+                head + marker + observe_body + prep_marker + prep_body + "\n  record:\n" + tail,
                 "must define an observe-gazebo job when Gazebo observations are listed",
             ),
         ):
@@ -383,7 +385,7 @@ class QualificationMatrixTests(unittest.TestCase):
                 "                /work/tools/qualify.py --root /work resolve-config",
                 "                # /work/tools/qualify.py --root /work resolve-config",
             )
-            workflow.write_text(spoofed + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail, encoding="utf-8")
+            workflow.write_text(spoofed + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail, encoding="utf-8")
             self._assert_error("qualify job must call 'tools/qualify.py resolve-config'")
         with self.subTest(label="qualify resolve after verify"):
             res_hdr = "      - name: Resolve verifier config\n"
@@ -393,9 +395,105 @@ class QualificationMatrixTests(unittest.TestCase):
             save_hdr = "      - name: Save results\n"
             ver_body, post = after_ver_split.split(save_hdr, 1)
             reordered = pre + ver_hdr + ver_body + res_hdr + res_body + save_hdr + post
-            workflow.write_text(reordered + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail, encoding="utf-8")
+            workflow.write_text(reordered + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail, encoding="utf-8")
             self._assert_error("must run 'Resolve verifier config' before 'Verify'")
         workflow.write_text(original, encoding="utf-8")
+
+    def test_rejects_per_job_api_downloads_in_qualify_and_smoke(self) -> None:
+        workflow = self.root / ".github/workflows/qualify.yml"
+        verify_workflow = self.root / ".github/workflows/verify.yml"
+        original_qualify = workflow.read_text(encoding="utf-8")
+        original_verify = verify_workflow.read_text(encoding="utf-8")
+        marker = "\n  observe:\n"
+        prep_marker = "\n  prepare-gazebo-wheel:\n"
+        gz_marker = "\n  observe-gazebo:\n"
+        head, observe = original_qualify.split(marker, 1)
+        observe_body, after_observe = observe.split(prep_marker, 1)
+        prep_body, after_prep = after_observe.split(gz_marker, 1)
+        gazebo_body, tail = after_prep.split("\n  record:\n", 1)
+
+        local_results_line = "          results-dir: ${{ steps.results.outputs.stage-dir }}"
+        api_target_line = "          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}"
+
+        for label, mutated, expected in (
+            (
+                "qualify report uses target",
+                head.replace(local_results_line, api_target_line, 1)
+                + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                "qualify step 'Report' must use results-dir instead of target",
+            ),
+            (
+                "observe report uses target",
+                head + marker + observe_body.replace(local_results_line, api_target_line, 1)
+                + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                "observe step 'Report' must use results-dir instead of target",
+            ),
+            (
+                "observe-gazebo report uses target",
+                head + marker + observe_body + prep_marker + prep_body + gz_marker
+                + gazebo_body.replace(local_results_line, api_target_line, 1) + "\n  record:\n" + tail,
+                "observe-gazebo step 'Report' must use results-dir instead of target",
+            ),
+            (
+                "missing prepare-gazebo-wheel job",
+                head + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                "must define a prepare-gazebo-wheel job",
+            ),
+            (
+                "prepare-gazebo-wheel missing baseline guard",
+                head + marker + observe_body + prep_marker
+                + prep_body.replace("needs.plan.outputs.label == 'baseline'", "true", 1)
+                + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                "prepare-gazebo-wheel job must run only on baseline runs with Gazebo observations",
+            ),
+            (
+                "prepare-gazebo-wheel missing sha256",
+                head + marker + observe_body + prep_marker
+                + prep_body.replace("GAZEBO_SIM_WHEEL_SHA256", "UNUSED")
+                + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                "prepare-gazebo-wheel job must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256",
+            ),
+            (
+                "prepare-gazebo-wheel missing upload-artifact",
+                head + marker + observe_body + prep_marker
+                + prep_body.replace("actions/upload-artifact@", "actions/unused@")
+                + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                "prepare-gazebo-wheel job must share the verified wheel via actions/upload-artifact",
+            ),
+            (
+                "observe-gazebo missing prepare-gazebo-wheel dependency",
+                head + marker + observe_body + prep_marker + prep_body + gz_marker
+                + gazebo_body.replace("needs: [plan, prepare-gazebo-wheel]", "needs: plan", 1)
+                + "\n  record:\n" + tail,
+                "observe-gazebo job must declare needs: [plan, prepare-gazebo-wheel]",
+            ),
+            (
+                "observe-gazebo calls gh release download",
+                head + marker + observe_body + prep_marker + prep_body + gz_marker
+                + gazebo_body.replace("Download prepared livingproof-sim-gazebo wheel", "Download prepared\n        run: gh release download")
+                + "\n  record:\n" + tail,
+                "instead of calling gh release download per matrix job",
+            ),
+            (
+                "observe-gazebo missing download-artifact",
+                head + marker + observe_body + prep_marker + prep_body + gz_marker
+                + gazebo_body.replace("actions/download-artifact@", "actions/unused@")
+                + "\n  record:\n" + tail,
+                "must download the shared Gazebo wheel via actions/download-artifact",
+            ),
+        ):
+            with self.subTest(label=label):
+                workflow.write_text(mutated, encoding="utf-8")
+                self._assert_error(expected)
+        workflow.write_text(original_qualify, encoding="utf-8")
+
+        with self.subTest(label="verify smoke report uses target"):
+            verify_workflow.write_text(
+                original_verify.replace(local_results_line, api_target_line, 1),
+                encoding="utf-8",
+            )
+            self._assert_error("smoke step 'Assemble and upload smoke report' must use results-dir instead of target")
+        verify_workflow.write_text(original_verify, encoding="utf-8")
 
     def test_invalid_top_level_evaluators_does_not_cascade_to_every_entry(self) -> None:
         matrix = self._matrix()

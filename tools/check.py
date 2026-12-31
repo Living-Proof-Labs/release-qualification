@@ -621,6 +621,44 @@ def _check_observation_job(
     return errors
 
 
+def _clean_yaml_lines(text: str) -> str:
+    return "\n".join(
+        cleaned
+        for ln in text.splitlines()
+        if not (cleaned := _strip_yaml_comment(ln)).lstrip().startswith("#")
+    )
+
+
+def _check_local_report_step(
+    workflow_label: str,
+    job_name: str,
+    job_body: str,
+    step_name: str,
+) -> list[str]:
+    """Ensure single-run Report steps read Save results' local stage-dir instead of hitting the API."""
+    errors: list[str] = []
+    steps = {name: body for name, body in _parse_job_steps(job_body)}
+    body = steps.get(step_name)
+    if body is None:
+        return [f"{workflow_label} {job_name} job is missing step {step_name!r}."]
+    clean = _clean_yaml_lines(body)
+    if "Living-Proof-Labs/report-action@" not in clean:
+        errors.append(
+            f"{workflow_label} {job_name} step {step_name!r} must invoke Living-Proof-Labs/report-action."
+        )
+    if re.search(r"^\s+target\s*:", clean, re.M):
+        errors.append(
+            f"{workflow_label} {job_name} step {step_name!r} must use results-dir instead of target "
+            "so it does not re-download the artifact from the GitHub API."
+        )
+    if "results-dir: ${{ steps.results.outputs.stage-dir }}" not in clean:
+        errors.append(
+            f"{workflow_label} {job_name} step {step_name!r} must pass "
+            "'results-dir: ${{ steps.results.outputs.stage-dir }}'."
+        )
+    return errors
+
+
 def check_matrix(root: Path) -> list[str]:
     """Check the qualification matrix and the verifier config each combination names."""
     errors: list[str] = []
@@ -712,6 +750,7 @@ def check_matrix(root: Path) -> list[str]:
         qualify_job = _job_block(text, "qualify") or ""
         if "fail-fast: false" not in qualify_job:
             errors.append(f"{QUALIFY_WORKFLOW} must set fail-fast: false so every combination records a result.")
+        errors.extend(_check_local_report_step(QUALIFY_WORKFLOW, "qualify", qualify_job, "Report"))
         if has_packaged_combos:
             errors.extend(
                 _check_packaged_config_steps("qualify", qualify_job, require_config_file=False)
@@ -731,7 +770,35 @@ def check_matrix(root: Path) -> list[str]:
                         "observe", observe_job, has_packaged_obs=has_packaged_default_obs
                     )
                 )
+                errors.extend(_check_local_report_step(QUALIFY_WORKFLOW, "observe", observe_job, "Report"))
         if has_gazebo_observations:
+            prep_job = _job_block(text, "prepare-gazebo-wheel")
+            if prep_job is None:
+                errors.append(
+                    f"{QUALIFY_WORKFLOW} must define a prepare-gazebo-wheel job to download the Gazebo wheel once per run."
+                )
+            else:
+                prep_clean = _clean_yaml_lines(prep_job)
+                if not re.search(r"^\s{4}needs:\s*plan\s*$", prep_clean, re.M):
+                    errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must declare needs: plan.")
+                if (
+                    "needs.plan.outputs.gazebo-observations != '[]'" not in prep_clean
+                    or "needs.plan.outputs.label == 'baseline'" not in prep_clean
+                ):
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must run only on baseline runs with Gazebo observations."
+                    )
+                for needle, message in (
+                    ("gh release download", "must download the released Gazebo wheel once with gh release download"),
+                    ("GAZEBO_SIM_WHEEL_SHA256", "must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256"),
+                    ("actions/upload-artifact@", "must share the verified wheel via actions/upload-artifact"),
+                    (
+                        "name: qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
+                        "must upload the wheel under qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
+                    ),
+                ):
+                    if needle not in prep_clean:
+                        errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job {message}.")
             gazebo_job = _job_block(text, "observe-gazebo")
             if gazebo_job is None:
                 errors.append(
@@ -743,13 +810,23 @@ def check_matrix(root: Path) -> list[str]:
                         "observe-gazebo", gazebo_job, has_packaged_obs=has_packaged_gazebo_obs
                     )
                 )
-                gazebo_clean = "\n".join(
-                    cleaned
-                    for ln in gazebo_job.splitlines()
-                    if not (cleaned := _strip_yaml_comment(ln)).lstrip().startswith("#")
-                )
+                errors.extend(_check_local_report_step(QUALIFY_WORKFLOW, "observe-gazebo", gazebo_job, "Report"))
+                gazebo_clean = _clean_yaml_lines(gazebo_job)
+                if not re.search(r"^\s{4}needs:\s*\[plan,\s*prepare-gazebo-wheel\]\s*$", gazebo_clean, re.M):
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must declare needs: [plan, prepare-gazebo-wheel]."
+                    )
+                if "gh release download" in gazebo_clean:
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must reuse the wheel from prepare-gazebo-wheel instead of calling gh release download per matrix job."
+                    )
                 for needle, message in (
                     ("needs.plan.outputs.gazebo-observations", "must run from needs.plan.outputs.gazebo-observations"),
+                    ("actions/download-artifact@", "must download the shared Gazebo wheel via actions/download-artifact"),
+                    (
+                        "name: qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
+                        "must download qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
+                    ),
                     ("GAZEBO_RUNTIME", "must use the digest-pinned GAZEBO_RUNTIME image"),
                     ("GAZEBO_SIM_WHEEL_SHA256", "must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256"),
                     ("GAZEBO_SIM_PACKAGE", "must record GAZEBO_SIM_PACKAGE in evidence and provenance"),
@@ -760,8 +837,20 @@ def check_matrix(root: Path) -> list[str]:
                         errors.append(f"{QUALIFY_WORKFLOW} observe-gazebo job {message}.")
 
     verify_wf = root / ".github/workflows/verify.yml"
-    if verify_wf.is_file() and "qualify.yml" in verify_wf.read_text(encoding="utf-8"):
-        errors.append(".github/workflows/verify.yml must not call qualify.yml; the matrix stays outside the required gate.")
+    if verify_wf.is_file():
+        verify_text = verify_wf.read_text(encoding="utf-8")
+        if "qualify.yml" in verify_text:
+            errors.append(".github/workflows/verify.yml must not call qualify.yml; the matrix stays outside the required gate.")
+        smoke_job = _job_block(verify_text, "smoke")
+        if smoke_job is not None:
+            errors.extend(
+                _check_local_report_step(
+                    ".github/workflows/verify.yml",
+                    "smoke",
+                    smoke_job,
+                    "Assemble and upload smoke report",
+                )
+            )
     return errors
 
 

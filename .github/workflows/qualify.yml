@@ -78,7 +78,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.combinations) }}
     steps:
       # From here to Report: the customer template v2.0.3 steps, unchanged except
-      # for the config and the report artifact name each matrix job needs.
+      # for the config, report artifact name, and local results-dir input to avoid
+      # re-downloading each job's just-staged artifact from the GitHub API.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -138,9 +139,9 @@ jobs:
           run-id: ${{ steps.verify.outputs.run_id }}
 
       - name: Report
-        uses: Living-Proof-Labs/report-action@67efa3fc2f5e8b48eb3f2acf6635acc8eebf385c # v1.10.10
+        uses: Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3 # v1.11.1
         with:
-          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
+          results-dir: ${{ steps.results.outputs.stage-dir }}
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
           # report-action: give each matrix job in the same run a different name.
@@ -320,9 +321,9 @@ jobs:
       - name: Report
         id: report
         if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.results.outcome == 'success' }}
-        uses: Living-Proof-Labs/report-action@67efa3fc2f5e8b48eb3f2acf6635acc8eebf385c # v1.10.10
+        uses: Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3 # v1.11.1
         with:
-          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
+          results-dir: ${{ steps.results.outputs.stage-dir }}
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
           artifact-name: qualification-${{ needs.plan.outputs.label }}-observation-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -411,9 +412,45 @@ jobs:
             echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  prepare-gazebo-wheel:
+    name: Download and verify Gazebo simulator wheel
+    needs: plan
+    if: ${{ needs.plan.outputs.gazebo-observations != '[]' && needs.plan.outputs.label == 'baseline' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Download and verify released livingproof-sim-gazebo wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHEEL_DIR: ${{ runner.temp }}/gazebo-wheel
+        run: |
+          set -euo pipefail
+          mkdir -p "$WHEEL_DIR"
+          if ! gh release download "$GAZEBO_SIM_TAG" \
+            --repo "$GAZEBO_SIM_RELEASE_REPO" \
+            --pattern "$GAZEBO_SIM_WHEEL" \
+            --pattern "SHA256SUMS" \
+            --dir "$WHEEL_DIR"; then
+            echo "::error::Failed to download $GAZEBO_SIM_WHEEL from $GAZEBO_SIM_RELEASE_REPO@$GAZEBO_SIM_TAG (note: gh release download can report 'release not found' when the GitHub API rate limit is exhausted)."
+            exit 1
+          fi
+          printf '%s  %s\n' "$GAZEBO_SIM_WHEEL_SHA256" "$WHEEL_DIR/$GAZEBO_SIM_WHEEL" | sha256sum -c -
+          (cd "$WHEEL_DIR" && sha256sum -c --ignore-missing SHA256SUMS)
+          printf '%s  %s\n' "$GAZEBO_SIM_WHEEL_SHA256" "$GAZEBO_SIM_WHEEL" > "$WHEEL_DIR/SHA256SUMS"
+
+      - name: Share prepared Gazebo simulator wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gazebo-wheel
+          retention-days: 1
+          if-no-files-found: error
+
   observe-gazebo:
     name: Observe ${{ matrix.id }} (${{ needs.plan.outputs.label }})
-    needs: plan
+    needs: [plan, prepare-gazebo-wheel]
     if: ${{ needs.plan.outputs.gazebo-observations != '[]' && needs.plan.outputs.label == 'baseline' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -430,21 +467,19 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Download and verify released livingproof-sim-gazebo wheel
+      - name: Download prepared livingproof-sim-gazebo wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gazebo-wheel
+
+      - name: Verify prepared livingproof-sim-gazebo wheel
         env:
-          GH_TOKEN: ${{ github.token }}
           WHEEL_DIR: ${{ runner.temp }}/gazebo-wheel
         run: |
           set -euo pipefail
-          mkdir -p "$WHEEL_DIR"
-          gh release download "$GAZEBO_SIM_TAG" \
-            --repo "$GAZEBO_SIM_RELEASE_REPO" \
-            --pattern "$GAZEBO_SIM_WHEEL" \
-            --pattern "SHA256SUMS" \
-            --dir "$WHEEL_DIR"
           printf '%s  %s\n' "$GAZEBO_SIM_WHEEL_SHA256" "$WHEEL_DIR/$GAZEBO_SIM_WHEEL" | sha256sum -c -
           (cd "$WHEEL_DIR" && sha256sum -c --ignore-missing SHA256SUMS)
-          printf '%s  %s\n' "$GAZEBO_SIM_WHEEL_SHA256" "$GAZEBO_SIM_WHEEL" > "$WHEEL_DIR/SHA256SUMS"
 
       - name: Pull the selected livingproof-gazebo image
         id: base-image
@@ -537,9 +572,9 @@ jobs:
       - name: Report
         id: report
         if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.results.outcome == 'success' }}
-        uses: Living-Proof-Labs/report-action@67efa3fc2f5e8b48eb3f2acf6635acc8eebf385c # v1.10.10
+        uses: Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3 # v1.11.1
         with:
-          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}
+          results-dir: ${{ steps.results.outputs.stage-dir }}
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
           artifact-name: qualification-${{ needs.plan.outputs.label }}-observation-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
