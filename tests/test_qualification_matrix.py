@@ -412,87 +412,211 @@ class QualificationMatrixTests(unittest.TestCase):
         prep_body, after_prep = after_observe.split(gz_marker, 1)
         gazebo_body, tail = after_prep.split("\n  record:\n", 1)
 
+        def _assemble(h: str = head, o: str = observe_body, p: str = prep_body, g: str = gazebo_body, include_prep: bool = True) -> str:
+            if include_prep:
+                return h + marker + o + prep_marker + p + gz_marker + g + "\n  record:\n" + tail
+            return h + marker + o + gz_marker + g + "\n  record:\n" + tail
+
         local_results_line = "          results-dir: ${{ steps.results.outputs.stage-dir }}"
         api_target_line = "          target: ${{ github.repository }}#${{ steps.results.outputs.artifact-id }}"
 
         for label, mutated, expected in (
             (
                 "qualify report uses target",
-                head.replace(local_results_line, api_target_line, 1)
-                + marker + observe_body + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                _assemble(h=head.replace(local_results_line, api_target_line, 1)),
                 "qualify step 'Report' must use results-dir instead of target",
             ),
             (
+                "qualify report uses quoted target alongside results-dir",
+                _assemble(h=head.replace(local_results_line, local_results_line + "\n          'target': foo#1", 1)),
+                "qualify step 'Report' must use results-dir instead of target",
+            ),
+            (
+                "qualify report uses wrong results-dir",
+                _assemble(h=head.replace(local_results_line, "          results-dir: ${{ runner.temp }}/livingproof-results", 1)),
+                "qualify step 'Report' must pass 'results-dir: ${{ steps.results.outputs.stage-dir }}'",
+            ),
+            (
+                "qualify report comment spoof",
+                _assemble(h=head.replace(local_results_line, "          # results-dir: ${{ steps.results.outputs.stage-dir }}", 1)),
+                "qualify step 'Report' must pass 'results-dir: ${{ steps.results.outputs.stage-dir }}'",
+            ),
+            (
+                "qualify duplicate report step",
+                _assemble(
+                    h=head.replace(
+                        "      - name: Report\n",
+                        "      - name: Report\n        with:\n          target: foo#1\n      - name: Report\n",
+                        1,
+                    )
+                ),
+                "qualify job repeats step name 'Report'",
+            ),
+            (
+                "qualify save results missing id results",
+                _assemble(h=head.replace("      - name: Save results\n        id: results\n", "      - name: Save results\n", 1)),
+                "qualify step 'Save results' must set id: results",
+            ),
+            (
                 "observe report uses target",
-                head + marker + observe_body.replace(local_results_line, api_target_line, 1)
-                + prep_marker + prep_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                _assemble(o=observe_body.replace(local_results_line, api_target_line, 1)),
                 "observe step 'Report' must use results-dir instead of target",
             ),
             (
                 "observe-gazebo report uses target",
-                head + marker + observe_body + prep_marker + prep_body + gz_marker
-                + gazebo_body.replace(local_results_line, api_target_line, 1) + "\n  record:\n" + tail,
+                _assemble(g=gazebo_body.replace(local_results_line, api_target_line, 1)),
                 "observe-gazebo step 'Report' must use results-dir instead of target",
             ),
             (
                 "missing prepare-gazebo-wheel job",
-                head + marker + observe_body + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                _assemble(include_prep=False),
                 "must define a prepare-gazebo-wheel job",
             ),
             (
+                "prepare-gazebo-wheel missing needs plan",
+                _assemble(p=prep_body.replace("    needs: plan\n", "", 1)),
+                "prepare-gazebo-wheel job must declare needs: plan",
+            ),
+            (
                 "prepare-gazebo-wheel missing baseline guard",
-                head + marker + observe_body + prep_marker
-                + prep_body.replace("needs.plan.outputs.label == 'baseline'", "true", 1)
-                + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                _assemble(p=prep_body.replace("needs.plan.outputs.label == 'baseline'", "true", 1)),
                 "prepare-gazebo-wheel job must run only on baseline runs with Gazebo observations",
             ),
             (
+                "prepare-gazebo-wheel missing gazebo-observations guard",
+                _assemble(p=prep_body.replace("needs.plan.outputs.gazebo-observations != '[]'", "true", 1)),
+                "prepare-gazebo-wheel job must run only on baseline runs with Gazebo observations",
+            ),
+            (
+                "prepare-gazebo-wheel uses OR in if guard",
+                _assemble(p=prep_body.replace("&&", "||", 1)),
+                "prepare-gazebo-wheel job must not use '||' or 'always()' in its if guard",
+            ),
+            (
+                "prepare-gazebo-wheel uses always() in if guard",
+                _assemble(p=prep_body.replace("    if: ${{ ", "    if: ${{ always() && ", 1)),
+                "prepare-gazebo-wheel job must not use '||' or 'always()' in its if guard",
+            ),
+            (
+                "prepare-gazebo-wheel missing job output",
+                _assemble(p=prep_body.replace("      artifact-name: ${{ steps.wheel.outputs.artifact-name }}\n", "", 1)),
+                "must expose outputs.artifact-name from steps.wheel.outputs.artifact-name",
+            ),
+            (
+                "prepare-gazebo-wheel missing gh release download",
+                _assemble(p=prep_body.replace("gh release download", "true", 1)),
+                "must download the released Gazebo wheel once with gh release download",
+            ),
+            (
                 "prepare-gazebo-wheel missing sha256",
-                head + marker + observe_body + prep_marker
-                + prep_body.replace("GAZEBO_SIM_WHEEL_SHA256", "UNUSED")
-                + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                _assemble(p=prep_body.replace("GAZEBO_SIM_WHEEL_SHA256", "UNUSED")),
                 "prepare-gazebo-wheel job must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256",
             ),
             (
                 "prepare-gazebo-wheel missing upload-artifact",
-                head + marker + observe_body + prep_marker
-                + prep_body.replace("actions/upload-artifact@", "actions/unused@")
-                + gz_marker + gazebo_body + "\n  record:\n" + tail,
+                _assemble(p=prep_body.replace("actions/upload-artifact@", "actions/unused@")),
                 "prepare-gazebo-wheel job must share the verified wheel via actions/upload-artifact",
             ),
             (
+                "prepare-gazebo-wheel wrong upload artifact name",
+                _assemble(
+                    p=prep_body.replace(
+                        "          name: ${{ steps.wheel.outputs.artifact-name }}",
+                        "          name: other-wheel",
+                        1,
+                    )
+                ),
+                "must upload the wheel under steps.wheel.outputs.artifact-name",
+            ),
+            (
                 "observe-gazebo missing prepare-gazebo-wheel dependency",
-                head + marker + observe_body + prep_marker + prep_body + gz_marker
-                + gazebo_body.replace("needs: [plan, prepare-gazebo-wheel]", "needs: plan", 1)
-                + "\n  record:\n" + tail,
+                _assemble(g=gazebo_body.replace("needs: [plan, prepare-gazebo-wheel]", "needs: plan", 1)),
                 "observe-gazebo job must declare needs: [plan, prepare-gazebo-wheel]",
             ),
             (
                 "observe-gazebo calls gh release download",
-                head + marker + observe_body + prep_marker + prep_body + gz_marker
-                + gazebo_body.replace("Download prepared livingproof-sim-gazebo wheel", "Download prepared\n        run: gh release download")
-                + "\n  record:\n" + tail,
+                _assemble(g=gazebo_body.replace("Download prepared livingproof-sim-gazebo wheel", "Download prepared\n        run: gh release download")),
+                "instead of calling gh release download per matrix job",
+            ),
+            (
+                "observe-gazebo calls gh release download with extra spaces",
+                _assemble(g=gazebo_body.replace("Download prepared livingproof-sim-gazebo wheel", "Download prepared\n        run: gh  release  download")),
                 "instead of calling gh release download per matrix job",
             ),
             (
                 "observe-gazebo missing download-artifact",
-                head + marker + observe_body + prep_marker + prep_body + gz_marker
-                + gazebo_body.replace("actions/download-artifact@", "actions/unused@")
-                + "\n  record:\n" + tail,
+                _assemble(g=gazebo_body.replace("actions/download-artifact@", "actions/unused@")),
                 "must download the shared Gazebo wheel via actions/download-artifact",
+            ),
+            (
+                "observe-gazebo wrong download artifact name",
+                _assemble(
+                    g=gazebo_body.replace(
+                        "name: ${{ needs.prepare-gazebo-wheel.outputs.artifact-name }}",
+                        "name: qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
+                        1,
+                    )
+                ),
+                "must download needs.prepare-gazebo-wheel.outputs.artifact-name",
+            ),
+            (
+                "observe-gazebo verifies before downloading",
+                _assemble(
+                    g=gazebo_body.split("      - name: Download prepared livingproof-sim-gazebo wheel\n", 1)[0]
+                    + "      - name: Verify prepared livingproof-sim-gazebo wheel\n"
+                    + gazebo_body.split("      - name: Verify prepared livingproof-sim-gazebo wheel\n", 1)[1].split("      - name: Pull the selected livingproof-gazebo image\n", 1)[0]
+                    + "      - name: Download prepared livingproof-sim-gazebo wheel\n"
+                    + gazebo_body.split("      - name: Download prepared livingproof-sim-gazebo wheel\n", 1)[1].split("      - name: Verify prepared livingproof-sim-gazebo wheel\n", 1)[0]
+                    + "      - name: Pull the selected livingproof-gazebo image\n"
+                    + gazebo_body.split("      - name: Pull the selected livingproof-gazebo image\n", 1)[1]
+                ),
+                "observe-gazebo job must download the prepared wheel before verifying it",
             ),
         ):
             with self.subTest(label=label):
                 workflow.write_text(mutated, encoding="utf-8")
                 self._assert_error(expected)
-        workflow.write_text(original_qualify, encoding="utf-8")
 
-        with self.subTest(label="verify smoke report uses target"):
-            verify_workflow.write_text(
-                original_verify.replace(local_results_line, api_target_line, 1),
+        with self.subTest(label="commented gh release download in observe-gazebo is allowed"):
+            workflow.write_text(
+                _assemble(g=gazebo_body + "      # gh release download is only in prepare-gazebo-wheel\n"),
                 encoding="utf-8",
             )
-            self._assert_error("smoke step 'Assemble and upload smoke report' must use results-dir instead of target")
+            self.assertEqual(repo_check.check_matrix(self.root), [])
+
+        with self.subTest(label="commented target in qualify report is allowed"):
+            workflow.write_text(
+                _assemble(h=head.replace(local_results_line, "          # target: old#1\n" + local_results_line, 1)),
+                encoding="utf-8",
+            )
+            self.assertEqual(repo_check.check_matrix(self.root), [])
+        workflow.write_text(original_qualify, encoding="utf-8")
+
+        for label, mutated, expected in (
+            (
+                "verify smoke report uses target",
+                original_verify.replace(local_results_line, api_target_line, 1),
+                "smoke step 'Assemble and upload smoke report' must use results-dir instead of target",
+            ),
+            (
+                "verify smoke missing report step",
+                original_verify.replace("      - name: Assemble and upload smoke report\n", "      - name: Other step\n", 1),
+                "smoke job is missing step 'Assemble and upload smoke report'",
+            ),
+            (
+                "verify smoke missing results-dir",
+                original_verify.replace(local_results_line + "\n", "", 1),
+                "smoke step 'Assemble and upload smoke report' must pass 'results-dir: ${{ steps.results.outputs.stage-dir }}'",
+            ),
+            (
+                "verify smoke missing id results",
+                original_verify.replace("      - name: Save verification results artifact\n        id: results\n", "      - name: Save verification results artifact\n", 1),
+                "smoke step 'Save verification results artifact' must set id: results",
+            ),
+        ):
+            with self.subTest(label=label):
+                verify_workflow.write_text(mutated, encoding="utf-8")
+                self._assert_error(expected)
         verify_workflow.write_text(original_verify, encoding="utf-8")
 
     def test_invalid_top_level_evaluators_does_not_cascade_to_every_entry(self) -> None:

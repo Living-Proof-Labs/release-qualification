@@ -622,11 +622,36 @@ def _check_observation_job(
 
 
 def _clean_yaml_lines(text: str) -> str:
-    return "\n".join(
-        cleaned
-        for ln in text.splitlines()
-        if not (cleaned := _strip_yaml_comment(ln)).lstrip().startswith("#")
-    )
+    return "\n".join(_strip_yaml_comment(ln) for ln in text.splitlines())
+
+
+def _job_if_expr(job_body: str) -> str:
+    for ln in job_body.splitlines():
+        clean = _strip_yaml_comment(ln)
+        m = re.match(r"^\s{4}if:\s*(.+?)\s*$", clean)
+        if m:
+            val = m.group(1).strip()
+            if val.startswith("${{") and val.endswith("}}"):
+                return val[3:-2].strip()
+            return val
+    return ""
+
+
+def _step_with_block(step_body: str) -> str:
+    lines = _clean_yaml_lines(step_body).splitlines()
+    for idx, ln in enumerate(lines):
+        if re.match(r"^\s{8}with:\s*$", ln):
+            collected: list[str] = []
+            for follow in lines[idx + 1 :]:
+                if not follow.strip():
+                    collected.append(follow)
+                    continue
+                if re.match(r"^\s{10,}\S", follow):
+                    collected.append(follow)
+                    continue
+                break
+            return "\n".join(collected)
+    return ""
 
 
 def _check_local_report_step(
@@ -634,24 +659,54 @@ def _check_local_report_step(
     job_name: str,
     job_body: str,
     step_name: str,
+    *,
+    save_step_name: str = "Save results",
 ) -> list[str]:
     """Ensure single-run Report steps read Save results' local stage-dir instead of hitting the API."""
     errors: list[str] = []
-    steps = {name: body for name, body in _parse_job_steps(job_body)}
-    body = steps.get(step_name)
+    parsed = _parse_job_steps(job_body)
+    step_index: dict[str, int] = {}
+    step_body: dict[str, str] = {}
+    for idx, (sname, sbody) in enumerate(parsed):
+        if sname in step_index:
+            if sname in (step_name, save_step_name):
+                errors.append(f"{workflow_label} {job_name} job repeats step name {sname!r}.")
+            continue
+        step_index[sname] = idx
+        step_body[sname] = sbody
+
+    save_body = step_body.get(save_step_name)
+    if save_body is None:
+        errors.append(f"{workflow_label} {job_name} job is missing step {save_step_name!r}.")
+    else:
+        save_clean = _clean_yaml_lines(save_body)
+        if not re.search(r"^\s{8}id:\s*results\s*$", save_clean, re.M):
+            errors.append(f"{workflow_label} {job_name} step {save_step_name!r} must set id: results.")
+
+    body = step_body.get(step_name)
     if body is None:
-        return [f"{workflow_label} {job_name} job is missing step {step_name!r}."]
+        errors.append(f"{workflow_label} {job_name} job is missing step {step_name!r}.")
+        return errors
+    if save_step_name in step_index and step_index[save_step_name] >= step_index[step_name]:
+        errors.append(
+            f"{workflow_label} {job_name} job must run {save_step_name!r} before {step_name!r}."
+        )
     clean = _clean_yaml_lines(body)
     if "Living-Proof-Labs/report-action@" not in clean:
         errors.append(
             f"{workflow_label} {job_name} step {step_name!r} must invoke Living-Proof-Labs/report-action."
         )
-    if re.search(r"^\s+target\s*:", clean, re.M):
+    with_block = _step_with_block(body)
+    if re.search(r"^\s{10}['\"]?target['\"]?\s*:", with_block, re.M):
         errors.append(
             f"{workflow_label} {job_name} step {step_name!r} must use results-dir instead of target "
             "so it does not re-download the artifact from the GitHub API."
         )
-    if "results-dir: ${{ steps.results.outputs.stage-dir }}" not in clean:
+    if not re.search(
+        r"^\s{10}['\"]?results-dir['\"]?:\s*['\"]?\$\{\{\s*steps\.results\.outputs\.stage-dir\s*\}\}['\"]?\s*$",
+        with_block,
+        re.M,
+    ):
         errors.append(
             f"{workflow_label} {job_name} step {step_name!r} must pass "
             "'results-dir: ${{ steps.results.outputs.stage-dir }}'."
@@ -781,24 +836,76 @@ def check_matrix(root: Path) -> list[str]:
                 prep_clean = _clean_yaml_lines(prep_job)
                 if not re.search(r"^\s{4}needs:\s*plan\s*$", prep_clean, re.M):
                     errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must declare needs: plan.")
+                prep_if = _job_if_expr(prep_job)
+                if "||" in prep_if or "always()" in prep_if:
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must not use '||' or 'always()' in its if guard."
+                    )
+                prep_conjuncts = {part.strip() for part in prep_if.split("&&") if part.strip()}
                 if (
-                    "needs.plan.outputs.gazebo-observations != '[]'" not in prep_clean
-                    or "needs.plan.outputs.label == 'baseline'" not in prep_clean
+                    "needs.plan.outputs.gazebo-observations != '[]'" not in prep_conjuncts
+                    or "needs.plan.outputs.label == 'baseline'" not in prep_conjuncts
                 ):
                     errors.append(
                         f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must run only on baseline runs with Gazebo observations."
                     )
-                for needle, message in (
-                    ("gh release download", "must download the released Gazebo wheel once with gh release download"),
-                    ("GAZEBO_SIM_WHEEL_SHA256", "must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256"),
-                    ("actions/upload-artifact@", "must share the verified wheel via actions/upload-artifact"),
-                    (
-                        "name: qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
-                        "must upload the wheel under qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
-                    ),
+                if not re.search(
+                    r"^\s{6}artifact-name:\s*\$\{\{\s*steps\.wheel\.outputs\.artifact-name\s*\}\}\s*$",
+                    prep_clean,
+                    re.M,
                 ):
-                    if needle not in prep_clean:
-                        errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job {message}.")
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must expose outputs.artifact-name from steps.wheel.outputs.artifact-name."
+                    )
+                prep_steps = _parse_job_steps(prep_job)
+                prep_idx: dict[str, int] = {}
+                prep_bodies: dict[str, str] = {}
+                for idx, (sname, sbody) in enumerate(prep_steps):
+                    prep_idx.setdefault(sname, idx)
+                    prep_bodies.setdefault(sname, sbody)
+                dl_name = "Download and verify released livingproof-sim-gazebo wheel"
+                ul_name = "Share prepared Gazebo simulator wheel"
+                dl_body = prep_bodies.get(dl_name)
+                ul_body = prep_bodies.get(ul_name)
+                if dl_body is None:
+                    errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job is missing step {dl_name!r}.")
+                else:
+                    dl_clean = _clean_yaml_lines(dl_body)
+                    if not re.search(r"^\s{8}id:\s*wheel\s*$", dl_clean, re.M):
+                        errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel step {dl_name!r} must set id: wheel.")
+                    if not re.search(r"(?m)^\s*(?:if\s+!\s+)?gh\s+release\s+download\b", dl_clean):
+                        errors.append(
+                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must download the released Gazebo wheel once with gh release download."
+                        )
+                    if "GAZEBO_SIM_WHEEL_SHA256" not in dl_clean:
+                        errors.append(
+                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256."
+                        )
+                    if "qualification-gazebo-wheel-" not in dl_clean or "artifact-name=" not in dl_clean:
+                        errors.append(
+                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel step {dl_name!r} must write artifact-name with the qualification-gazebo-wheel- prefix."
+                        )
+                if ul_body is None:
+                    errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job is missing step {ul_name!r}.")
+                else:
+                    ul_clean = _clean_yaml_lines(ul_body)
+                    ul_with = _step_with_block(ul_body)
+                    if "actions/upload-artifact@" not in ul_clean:
+                        errors.append(
+                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must share the verified wheel via actions/upload-artifact."
+                        )
+                    if not re.search(
+                        r"^\s{10}name:\s*['\"]?\$\{\{\s*steps\.wheel\.outputs\.artifact-name\s*\}\}['\"]?\s*$",
+                        ul_with,
+                        re.M,
+                    ):
+                        errors.append(
+                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must upload the wheel under steps.wheel.outputs.artifact-name."
+                        )
+                if dl_name in prep_idx and ul_name in prep_idx and prep_idx[dl_name] >= prep_idx[ul_name]:
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must download and verify the wheel before uploading it."
+                    )
             gazebo_job = _job_block(text, "observe-gazebo")
             if gazebo_job is None:
                 errors.append(
@@ -816,19 +923,53 @@ def check_matrix(root: Path) -> list[str]:
                     errors.append(
                         f"{QUALIFY_WORKFLOW} observe-gazebo job must declare needs: [plan, prepare-gazebo-wheel]."
                     )
-                if "gh release download" in gazebo_clean:
+                if re.search(r"\bgh\s+release\s+download\b", gazebo_clean):
                     errors.append(
                         f"{QUALIFY_WORKFLOW} observe-gazebo job must reuse the wheel from prepare-gazebo-wheel instead of calling gh release download per matrix job."
                     )
+                gz_steps = _parse_job_steps(gazebo_job)
+                gz_idx: dict[str, int] = {}
+                gz_bodies: dict[str, str] = {}
+                for idx, (sname, sbody) in enumerate(gz_steps):
+                    gz_idx.setdefault(sname, idx)
+                    gz_bodies.setdefault(sname, sbody)
+                gz_dl = "Download prepared livingproof-sim-gazebo wheel"
+                gz_ver = "Verify prepared livingproof-sim-gazebo wheel"
+                gz_ov = "Overlay the released Gazebo simulator wheel onto the image"
+                if gz_dl not in gz_bodies:
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must download the shared Gazebo wheel via actions/download-artifact."
+                    )
+                else:
+                    gz_dl_clean = _clean_yaml_lines(gz_bodies[gz_dl])
+                    gz_dl_with = _step_with_block(gz_bodies[gz_dl])
+                    if "actions/download-artifact@" not in gz_dl_clean:
+                        errors.append(
+                            f"{QUALIFY_WORKFLOW} observe-gazebo job must download the shared Gazebo wheel via actions/download-artifact."
+                        )
+                    if not re.search(
+                        r"^\s{10}name:\s*['\"]?\$\{\{\s*needs\.prepare-gazebo-wheel\.outputs\.artifact-name\s*\}\}['\"]?\s*$",
+                        gz_dl_with,
+                        re.M,
+                    ):
+                        errors.append(
+                            f"{QUALIFY_WORKFLOW} observe-gazebo job must download needs.prepare-gazebo-wheel.outputs.artifact-name."
+                        )
+                if gz_ver not in gz_bodies or "GAZEBO_SIM_WHEEL_SHA256" not in _clean_yaml_lines(gz_bodies[gz_ver]):
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256."
+                    )
+                if gz_dl in gz_idx and gz_ver in gz_idx and gz_idx[gz_dl] >= gz_idx[gz_ver]:
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must download the prepared wheel before verifying it."
+                    )
+                if gz_ver in gz_idx and gz_ov in gz_idx and gz_idx[gz_ver] >= gz_idx[gz_ov]:
+                    errors.append(
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must verify the prepared wheel before overlaying it."
+                    )
                 for needle, message in (
                     ("needs.plan.outputs.gazebo-observations", "must run from needs.plan.outputs.gazebo-observations"),
-                    ("actions/download-artifact@", "must download the shared Gazebo wheel via actions/download-artifact"),
-                    (
-                        "name: qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
-                        "must download qualification-gazebo-wheel-${{ github.run_id }}-${{ github.run_attempt }}",
-                    ),
                     ("GAZEBO_RUNTIME", "must use the digest-pinned GAZEBO_RUNTIME image"),
-                    ("GAZEBO_SIM_WHEEL_SHA256", "must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256"),
                     ("GAZEBO_SIM_PACKAGE", "must record GAZEBO_SIM_PACKAGE in evidence and provenance"),
                     ("include-system-site-packages = true", "must enable include-system-site-packages for Gazebo Python bindings"),
                     ("LIVINGPROOF_IMAGE_REF=${{ env.GAZEBO_RUNTIME }}", "must persist LIVINGPROOF_IMAGE_REF for provenance"),
@@ -849,6 +990,7 @@ def check_matrix(root: Path) -> list[str]:
                     "smoke",
                     smoke_job,
                     "Assemble and upload smoke report",
+                    save_step_name="Save verification results artifact",
                 )
             )
     return errors
