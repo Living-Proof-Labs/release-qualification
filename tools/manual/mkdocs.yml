@@ -33,6 +33,7 @@ nav:
       - Qualification matrix: docs/qualification-matrix.md
       - Qualification report history: docs/qualification-history.md
       - Public report History qualification: docs/public-history-qualification.md
+      - GitLab path qualification: docs/gitlab-qualification.md
       - Release guidelines: docs/release-guidelines.md
       - Working agreement: AGENTS.md
   - Reference:

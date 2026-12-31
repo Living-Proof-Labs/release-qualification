@@ -1,0 +1,10 @@
+{
+  "format": "release-qualification-gitlab-target/1",
+  "id": "gitlab-template-g1-mujoco-walk-hallway",
+  "gitlab_host": "gitlab.com",
+  "project": "living-proof-labs/templates/verification-report-template",
+  "ref": "main",
+  "pages_url": "https://verification-report-template-6e3429.gitlab.io",
+  "expected_source_kind": "gitlab-ci-artifacts",
+  "purpose": "Qualify the GitLab CI path produced by the GitLab template project from released packages and images without copying runs across hosts."
+}
