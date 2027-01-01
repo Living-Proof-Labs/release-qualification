@@ -18,6 +18,7 @@ import math
 import os
 import posixpath
 import re
+import stat
 import sys
 import urllib.parse
 from collections import defaultdict
@@ -60,10 +61,16 @@ COMPRESSIBLE_TEXT_SUFFIXES = frozenset(
 PUBLIC_ROLES = frozenset(
     {"evaluator-result", "result", "trial", "trial-summary", "summary"}
 )
-EXCLUDED_ROOT_JSON = frozenset(
-    {"index.json", "files.json", "evidence-manifest.json"}
+VERSION_DIR_RE = re.compile(
+    r"^v?([0-9]+(?:\.[0-9]+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
 )
-VERSION_DIR_RE = re.compile(r"^v?([0-9]+(?:\.[0-9]+)*)(?:[-+][0-9A-Za-z.-]+)?$")
+CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+BUCKET_LABELS = {
+    "over_1mb": "> 1,000,000 B",
+    "64kb_to_1mb": "65,536–1,000,000 B",
+    "16kb_to_64kb": "16,384–65,535 B",
+    "under_16kb": "< 16,384 B",
+}
 
 
 class ReportSizeError(RuntimeError):
@@ -81,16 +88,33 @@ class _HtmlLinks(HTMLParser):
                 self.links.append(value)
 
 
-def _version_sort_key(name: str) -> tuple[int, tuple[int, ...], str]:
+def _version_sort_key(name: str) -> tuple[int, tuple[int, ...], int, tuple[tuple[int, int, str], ...], str]:
+    """Order version dirs before non-version dirs, finals before prereleases (for reverse=True)."""
     match = VERSION_DIR_RE.fullmatch(name)
     if not match:
-        return (1, (), name)
+        return (0, (), 0, (), name)
     parts = tuple(int(part) for part in match.group(1).split("."))
-    return (0, parts, name)
+    pre = match.group(2)
+    pre_key = tuple(
+        (0, int(part), "") if part.isdigit() else (1, 0, part)
+        for part in (pre.split(".") if pre else ())
+    )
+    return (1, parts, 0 if pre else 1, pre_key, name)
 
 
 def _format_mb(size_bytes: int) -> str:
     return f"{size_bytes / BYTES_PER_MB:.2f} MB"
+
+
+def _escape_md_code(value: str) -> str:
+    """Render arbitrary text safely inside a Markdown table cell code span."""
+    cleaned = " ".join(CONTROL_CHARS_RE.sub(" ", str(value)).split())
+    escaped = cleaned.replace("|", "&#124;")
+    runs = [len(m.group(0)) for m in re.finditer(r"`+", escaped)]
+    fence = "`" * (max(runs, default=0) + 1)
+    if escaped.startswith("`") or escaped.endswith("`"):
+        return f"{fence} {escaped} {fence}"
+    return f"{fence}{escaped}{fence}"
 
 
 def _classify_category(path: Path) -> str:
@@ -150,72 +174,96 @@ def _is_trial_data(rel_in_viewer: Path, roles_by_rel: dict[str, str]) -> bool:
 
 
 def _iter_strings(value: Any):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, list):
-        for item in value:
-            yield from _iter_strings(item)
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _iter_strings(item)
+    stack = [value]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, str):
+            yield current
+        elif isinstance(current, list):
+            stack.extend(current)
+        elif isinstance(current, dict):
+            stack.extend(current.values())
 
 
-def _safe_load_json(path: Path) -> Any | None:
+def _safe_read_bounded(path: Path, max_bytes: int) -> bytes | None:
     try:
-        if path.is_symlink() or not path.is_file():
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_size > max_bytes:
             return None
-        if path.lstat().st_size > MAX_JSON_READ_BYTES:
-            return None
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
+        with path.open("rb") as handle:
+            data = handle.read(max_bytes + 1)
+    except OSError:
         return None
+    if len(data) > max_bytes:
+        return None
+    return data
+
+
+def _safe_load_json(path: Path) -> tuple[Any | None, str | None]:
+    raw = _safe_read_bounded(path, MAX_JSON_READ_BYTES)
+    if raw is None:
+        return None, "missing, non-regular, unreadable, or exceeds size cap"
+    try:
+        return json.loads(raw.decode("utf-8")), None
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        return None, f"invalid JSON ({exc})"
 
 
 def _collect_direct_links(viewer: Path) -> set[str]:
+    """Collect run file paths directly referenced by index.json or any *.html outside runs/."""
     direct: set[str] = set()
-    index = _safe_load_json(viewer / "index.json")
+    index, _ = _safe_load_json(viewer / "index.json")
     if index is not None:
         for value in _iter_strings(index):
             normalized = posixpath.normpath(urllib.parse.unquote(value.split("#", 1)[0]))
             if normalized.startswith("runs/"):
                 direct.add(normalized)
                 direct.add(value)
-    pages = [viewer / "index.html"]
-    run_pages_dir = viewer / "run"
-    if run_pages_dir.is_dir() and not run_pages_dir.is_symlink():
-        for child in sorted(run_pages_dir.iterdir()):
-            page = child / "index.html"
-            if not child.is_symlink() and child.is_dir() and not page.is_symlink() and page.is_file():
-                pages.append(page)
-    for page in pages:
-        if page.is_symlink() or not page.is_file():
-            continue
-        try:
-            if page.lstat().st_size > MAX_JSON_READ_BYTES:
+
+    if not viewer.is_dir() or viewer.is_symlink():
+        return direct
+    for current, dirs, files in os.walk(viewer, followlinks=False):
+        base = Path(current)
+        rel_dir = base.relative_to(viewer)
+        kept_dirs: list[str] = []
+        for name in sorted(dirs):
+            if rel_dir.parts == () and name == "runs":
                 continue
-            text = page.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        relative = page.relative_to(viewer)
-        parser = _HtmlLinks()
-        try:
-            parser.feed(text)
-        except Exception:  # noqa: BLE001 - best-effort HTML parsing
-            continue
-        for link in parser.links:
-            parsed = urllib.parse.urlsplit(link)
-            if parsed.scheme or parsed.netloc or not parsed.path:
+            candidate = base / name
+            if not candidate.is_symlink():
+                kept_dirs.append(name)
+        dirs[:] = kept_dirs
+        for name in sorted(files):
+            if not name.lower().endswith(".html"):
                 continue
-            decoded = urllib.parse.unquote(parsed.path)
-            if decoded.startswith("/"):
-                marker = decoded.find("/runs/")
-                if marker >= 0:
-                    direct.add(posixpath.normpath(decoded[marker + 1 :]))
+            page = base / name
+            raw = _safe_read_bounded(page, MAX_JSON_READ_BYTES)
+            if raw is None:
                 continue
-            normalized = posixpath.normpath(
-                posixpath.join(relative.parent.as_posix(), decoded)
-            )
-            direct.add(normalized)
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            relative = page.relative_to(viewer)
+            parser = _HtmlLinks()
+            try:
+                parser.feed(text)
+            except Exception:  # noqa: BLE001 - best-effort HTML parsing
+                continue
+            for link in parser.links:
+                parsed = urllib.parse.urlsplit(link)
+                if parsed.scheme or parsed.netloc or not parsed.path:
+                    continue
+                decoded = urllib.parse.unquote(parsed.path)
+                if decoded.startswith("/"):
+                    marker = decoded.find("/runs/")
+                    if marker >= 0:
+                        direct.add(posixpath.normpath(decoded[marker + 1 :]))
+                    continue
+                normalized = posixpath.normpath(
+                    posixpath.join(relative.parent.as_posix(), decoded)
+                )
+                direct.add(normalized)
     return direct
 
 
@@ -224,6 +272,7 @@ class RunInfo:
     viewer: str
     run_id: str
     verdict: str = "unknown"
+    automated_verdict: str | None = None
     simulator: str = "unknown"
     cited: bool = False
     size_bytes: int = 0
@@ -231,6 +280,13 @@ class RunInfo:
     json_bytes: int = 0
     compressed_json_bytes: int = 0
     file_count: int = 0
+
+    def retains_video(self) -> bool:
+        if self.cited or self.verdict != "PASS":
+            return True
+        if self.automated_verdict is not None and self.automated_verdict != "PASS":
+            return True
+        return False
 
 
 @dataclass
@@ -242,6 +298,7 @@ class GzipEstimate:
     compressed_bytes: int = 0
     saved_bytes: int = 0
     truncated: bool = False
+    truncation_reasons: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -264,15 +321,27 @@ class ViewerStats:
     retained_video_runs: int = 0
 
 
-def _load_cited_runs(last_passing_path: Path | None) -> tuple[set[str], list[str]]:
+def _load_cited_runs(
+    last_passing_path: Path | None, warnings: list[str]
+) -> tuple[set[str], list[str]]:
     cited: set[str] = set()
     sources: list[str] = []
     if last_passing_path is None:
         return cited, sources
-    data = _safe_load_json(last_passing_path)
-    if not isinstance(data, dict):
+    data, err = _safe_load_json(last_passing_path)
+    if err is not None:
+        warnings.append(f"Could not read --last-passing {last_passing_path}: {err}.")
         return cited, sources
-    for combo in data.get("combinations") or []:
+    if not isinstance(data, dict):
+        warnings.append(f"--last-passing {last_passing_path} must be a JSON object.")
+        return cited, sources
+    combos = data.get("combinations")
+    if combos is None:
+        return cited, sources
+    if not isinstance(combos, list):
+        warnings.append(f"--last-passing {last_passing_path} field 'combinations' is not a list.")
+        return cited, sources
+    for combo in combos:
         if isinstance(combo, dict) and isinstance(combo.get("run_id"), str):
             cited.add(combo["run_id"])
     if cited:
@@ -280,28 +349,40 @@ def _load_cited_runs(last_passing_path: Path | None) -> tuple[set[str], list[str
     return cited, sources
 
 
-def _load_protected_versions(state_path: Path | None) -> set[str]:
+def _load_protected_versions(state_path: Path | None, warnings: list[str]) -> set[str]:
     if state_path is None:
         return set()
-    data = _safe_load_json(state_path)
+    data, err = _safe_load_json(state_path)
+    if err is not None:
+        warnings.append(f"Could not read --state {state_path}: {err}.")
+        return set()
     if not isinstance(data, dict):
+        warnings.append(f"--state {state_path} must be a JSON object.")
         return set()
     versions = data.get("versions")
+    if versions is None:
+        return set()
     if not isinstance(versions, list):
+        warnings.append(f"--state {state_path} field 'versions' is not a list.")
         return set()
     return {str(v) for v in versions if isinstance(v, str)}
 
 
 def _read_run_metadata(
     run_dir: Path,
-) -> tuple[str, str, dict[str, str], set[str]]:
-    """Return (verdict, simulator, role_by_rel_path, video_rel_paths)."""
-    manifest = _safe_load_json(run_dir / "run.json")
-    if not isinstance(manifest, dict):
-        return "unknown", "unknown", {}, set()
+) -> tuple[str, str | None, str, dict[str, str], set[str]]:
+    """Return (verdict, automated_verdict, simulator, role_by_rel_path, video_rel_paths)."""
+    manifest, err = _safe_load_json(run_dir / "run.json")
+    if err is not None or not isinstance(manifest, dict):
+        return "unknown", None, "unknown", {}, set()
     verdict = str(manifest.get("verdict") or "unknown").upper()
     if verdict not in ("PASS", "FAIL", "INCONCLUSIVE"):
         verdict = "unknown"
+    raw_auto = manifest.get("automated_verdict")
+    automated_verdict: str | None = None
+    if raw_auto is not None:
+        candidate = str(raw_auto).upper()
+        automated_verdict = candidate if candidate in ("PASS", "FAIL", "INCONCLUSIVE") else "unknown"
     provenance = manifest.get("provenance")
     simulator = "unknown"
     if isinstance(provenance, dict):
@@ -310,24 +391,29 @@ def _read_run_metadata(
             simulator = sim_obj["name"]
     roles: dict[str, str] = {}
     videos: set[str] = set()
-    for artifact in manifest.get("artifacts") or []:
-        if not isinstance(artifact, dict):
-            continue
-        rel = artifact.get("path")
-        if not isinstance(rel, str) or not rel:
-            continue
-        full_rel = posixpath.normpath(f"runs/{run_dir.name}/{rel}")
-        role = artifact.get("role")
-        if isinstance(role, str):
-            roles[full_rel] = role
-        media_type = str(artifact.get("media_type") or "").lower()
-        if media_type.startswith("video/"):
-            videos.add(full_rel)
-    return verdict, simulator, roles, videos
+    artifacts = manifest.get("artifacts")
+    run_prefix = f"runs/{run_dir.name}/"
+    if isinstance(artifacts, list):
+        for artifact in artifacts:
+            if not isinstance(artifact, dict):
+                continue
+            rel = artifact.get("path")
+            if not isinstance(rel, str) or not rel or "\\" in rel or posixpath.isabs(rel):
+                continue
+            full_rel = posixpath.normpath(run_prefix + rel)
+            if not full_rel.startswith(run_prefix):
+                continue
+            role = artifact.get("role")
+            if isinstance(role, str):
+                roles[full_rel] = role
+            media_type = str(artifact.get("media_type") or "").lower()
+            if media_type.startswith("video/"):
+                videos.add(full_rel)
+    return verdict, automated_verdict, simulator, roles, videos
 
 
 def _walk_files(root: Path, skipped_symlinks: list[str]) -> list[tuple[Path, Path, int]]:
-    """Return (abs_path, rel_path, size_bytes) skipping symlinks."""
+    """Return (abs_path, rel_path, size_bytes) for regular files, skipping symlinks."""
     entries: list[tuple[Path, Path, int]] = []
     if not root.is_dir() or root.is_symlink():
         return entries
@@ -343,14 +429,16 @@ def _walk_files(root: Path, skipped_symlinks: list[str]) -> list[tuple[Path, Pat
         dirs[:] = kept_dirs
         for name in sorted(files):
             candidate = base / name
-            if candidate.is_symlink():
-                skipped_symlinks.append(candidate.relative_to(root).as_posix())
-                continue
             try:
-                size_bytes = candidate.lstat().st_size
+                st = candidate.lstat()
             except OSError:
                 continue
-            entries.append((candidate, candidate.relative_to(root), size_bytes))
+            if stat.S_ISLNK(st.st_mode):
+                skipped_symlinks.append(candidate.relative_to(root).as_posix())
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            entries.append((candidate, candidate.relative_to(root), st.st_size))
     return entries
 
 
@@ -362,13 +450,18 @@ def _measure_gzip_candidate(
 ) -> int:
     bucket.eligible_bytes += size_bytes
     bucket.eligible_files += 1
-    if size_bytes > MAX_GZIP_FILE_BYTES or size_bytes > budget_remaining:
+    if size_bytes > MAX_GZIP_FILE_BYTES:
         bucket.truncated = True
+        bucket.truncation_reasons.add("single-file cap")
         return budget_remaining
-    try:
-        raw = abs_path.read_bytes()
-    except OSError:
+    if size_bytes > budget_remaining:
         bucket.truncated = True
+        bucket.truncation_reasons.add("size budget")
+        return budget_remaining
+    raw = _safe_read_bounded(abs_path, min(MAX_GZIP_FILE_BYTES, budget_remaining))
+    if raw is None:
+        bucket.truncated = True
+        bucket.truncation_reasons.add("read error or growth")
         return budget_remaining
     packed = gzip.compress(raw, compresslevel=6, mtime=0)
     bucket.measured_bytes += len(raw)
@@ -394,7 +487,10 @@ def _discover_viewers(
             for child in reports.iterdir()
             if not child.is_symlink()
             and child.is_dir()
-            and ((child / "index.json").is_file() or (child / "runs").is_dir())
+            and (
+                (not (child / "index.json").is_symlink() and (child / "index.json").is_file())
+                or (not (child / "runs").is_symlink() and (child / "runs").is_dir())
+            )
         ]
         for child in sorted(candidates, key=lambda p: _version_sort_key(p.name), reverse=True):
             found.append(
@@ -425,10 +521,12 @@ def measure_site(
     if not site.is_dir() or site.is_symlink():
         raise ReportSizeError(f"Site directory does not exist: {site}")
 
-    protected_versions = _load_protected_versions(state_path)
-    cited_runs, cited_sources = _load_cited_runs(last_passing_path)
+    warnings: list[str] = []
+    protected_versions = _load_protected_versions(state_path, warnings)
+    cited_runs, cited_sources = _load_cited_runs(last_passing_path, warnings)
     skipped_symlinks: list[str] = []
     all_files = _walk_files(site, skipped_symlinks)
+    all_rel_paths = {rel.as_posix() for _, rel, _ in all_files}
 
     viewers = _discover_viewers(site, protected_versions)
     viewer_prefixes: list[tuple[str, ViewerStats, Path]] = [
@@ -449,11 +547,12 @@ def measure_site(
             for child in sorted(runs_dir.iterdir()):
                 if child.is_symlink() or not child.is_dir():
                     continue
-                verdict, simulator, run_roles, run_videos = _read_run_metadata(child)
+                verdict, auto_verdict, simulator, run_roles, run_videos = _read_run_metadata(child)
                 stats.runs[child.name] = RunInfo(
                     viewer=label,
                     run_id=child.name,
                     verdict=verdict,
+                    automated_verdict=auto_verdict,
                     simulator=simulator,
                     cited=child.name in cited_runs,
                 )
@@ -477,80 +576,86 @@ def measure_site(
         rel_posix = rel_path.as_posix()
         total_bytes += size_bytes
         total_files += 1
-        category = _classify_category(rel_path)
-        site_categories[category] += size_bytes
-        if category == "json":
-            site_json_buckets[_json_bucket(size_bytes)] += size_bytes
-        largest_files.append((size_bytes, rel_posix, category))
 
         matched_label: str | None = None
         for label, _, _ in viewer_prefixes:
             if rel_posix.startswith(label + "/"):
                 matched_label = label
                 break
+
+        category = _classify_category(rel_path)
         if matched_label is None:
+            site_categories[category] += size_bytes
+            if category == "json":
+                site_json_buckets[_json_bucket(size_bytes)] += size_bytes
+            largest_files.append((size_bytes, rel_posix, category))
             other_bytes += size_bytes
             other_files += 1
             continue
 
-        stats = prefix_lookup[matched_label]
         rel_in_viewer = Path(rel_posix[len(matched_label) + 1 :])
+        rel_in_viewer_posix = rel_in_viewer.as_posix()
+        parts = rel_in_viewer.parts
+        in_known_run = len(parts) >= 3 and parts[0] == "runs" and parts[1] in prefix_lookup[matched_label].runs
+        is_video = category == "video" or (
+            in_known_run and rel_in_viewer_posix in videos_by_viewer[matched_label]
+        )
+        if is_video:
+            category = "video"
+
+        site_categories[category] += size_bytes
+        if category == "json":
+            site_json_buckets[_json_bucket(size_bytes)] += size_bytes
+        largest_files.append((size_bytes, rel_posix, category))
+
+        stats = prefix_lookup[matched_label]
         stats.size_bytes += size_bytes
         stats.file_count += 1
         stats.categories[category] += size_bytes
         if category == "json":
             stats.json_buckets[_json_bucket(size_bytes)] += size_bytes
 
-        parts = rel_in_viewer.parts
-        if len(parts) >= 2 and parts[0] == "runs":
-            run_id = parts[1]
-            info = stats.runs.get(run_id)
-            if info is None:
-                info = RunInfo(
-                    viewer=matched_label,
-                    run_id=run_id,
-                    cited=run_id in cited_runs,
-                )
-                stats.runs[run_id] = info
-            info.size_bytes += size_bytes
-            info.file_count += 1
-            rel_in_viewer_posix = rel_in_viewer.as_posix()
-            is_video = (
-                category == "video" or rel_in_viewer_posix in videos_by_viewer[matched_label]
-            )
-            if is_video:
-                info.video_bytes += size_bytes
-            elif category == "json":
-                info.json_bytes += size_bytes
-            elif category == "compressed_json":
-                info.compressed_json_bytes += size_bytes
+        if not in_known_run:
+            continue
 
-            if measure_gzip and len(parts) >= 3 and size_bytes >= gzip_min_bytes:
-                name_lower = rel_in_viewer.name.lower()
-                if not name_lower.endswith(".report-gz") and name_lower not in EXCLUDED_ROOT_JSON:
-                    direct = direct_links_by_viewer[matched_label]
-                    roles = roles_by_viewer[matched_label]
-                    suffix = rel_in_viewer.suffix.lower()
-                    budget = gzip_budget_by_viewer[matched_label]
-                    if suffix == ".json" and not (len(parts) == 3 and name_lower == "run.json"):
-                        role = roles.get(rel_in_viewer_posix, "")
-                        if _is_trial_data(rel_in_viewer, roles):
-                            if rel_in_viewer_posix not in direct:
-                                gzip_budget_by_viewer[matched_label] = _measure_gzip_candidate(
-                                    abs_path, size_bytes, stats.gzip_json_trial, budget
-                                )
-                        elif not _is_summary_or_result(rel_in_viewer) and role not in PUBLIC_ROLES:
-                            if rel_in_viewer_posix not in direct:
-                                gzip_budget_by_viewer[matched_label] = _measure_gzip_candidate(
-                                    abs_path,
-                                    size_bytes,
-                                    stats.gzip_json_non_trial,
-                                    budget,
-                                )
-                    elif suffix in COMPRESSIBLE_TEXT_SUFFIXES and rel_in_viewer_posix not in direct:
-                        gzip_budget_by_viewer[matched_label] = _measure_gzip_candidate(
-                            abs_path, size_bytes, stats.gzip_text, budget
-                        )
+        run_id = parts[1]
+        info = stats.runs[run_id]
+        info.size_bytes += size_bytes
+        info.file_count += 1
+        if is_video:
+            info.video_bytes += size_bytes
+        elif category == "json":
+            info.json_bytes += size_bytes
+        elif category == "compressed_json":
+            info.compressed_json_bytes += size_bytes
+
+        if measure_gzip and not is_video and size_bytes >= gzip_min_bytes:
+            name_lower = rel_in_viewer.name.lower()
+            has_sibling_gz = f"{rel_posix}.report-gz" in all_rel_paths
+            if not name_lower.endswith(".report-gz") and not has_sibling_gz:
+                direct = direct_links_by_viewer[matched_label]
+                roles = roles_by_viewer[matched_label]
+                suffix = rel_in_viewer.suffix.lower()
+                budget = gzip_budget_by_viewer[matched_label]
+                if suffix == ".json" and not (len(parts) == 3 and name_lower == "run.json"):
+                    role = roles.get(rel_in_viewer_posix, "")
+                    if _is_trial_data(rel_in_viewer, roles):
+                        if rel_in_viewer_posix not in direct:
+                            gzip_budget_by_viewer[matched_label] = _measure_gzip_candidate(
+                                abs_path, size_bytes, stats.gzip_json_trial, budget
+                            )
+                    elif not _is_summary_or_result(rel_in_viewer) and role not in PUBLIC_ROLES:
+                        if rel_in_viewer_posix not in direct:
+                            gzip_budget_by_viewer[matched_label] = _measure_gzip_candidate(
+                                abs_path,
+                                size_bytes,
+                                stats.gzip_json_non_trial,
+                                budget,
+                            )
+                elif suffix in COMPRESSIBLE_TEXT_SUFFIXES and rel_in_viewer_posix not in direct:
+                    gzip_budget_by_viewer[matched_label] = _measure_gzip_candidate(
+                        abs_path, size_bytes, stats.gzip_text, budget
+                    )
 
     by_verdict: dict[str, dict[str, int]] = defaultdict(
         lambda: {"runs": 0, "size_bytes": 0, "video_bytes": 0}
@@ -574,12 +679,12 @@ def measure_site(
             s_bucket["video_bytes"] += info.video_bytes
 
             if info.video_bytes > 0:
-                if info.verdict == "PASS" and not info.cited:
-                    stats.passing_uncited_video_bytes += info.video_bytes
-                    stats.passing_uncited_video_runs += 1
-                else:
+                if info.retains_video():
                     stats.retained_video_bytes += info.video_bytes
                     stats.retained_video_runs += 1
+                else:
+                    stats.passing_uncited_video_bytes += info.video_bytes
+                    stats.passing_uncited_video_runs += 1
 
     limit_bytes = int(max_site_size_mb * BYTES_PER_MB)
     rolling_stats = prefix_lookup.get("docs/reports")
@@ -597,6 +702,7 @@ def measure_site(
             "compressed_bytes": est.compressed_bytes,
             "saved_bytes": est.saved_bytes,
             "truncated": est.truncated,
+            "truncation_reasons": sorted(est.truncation_reasons),
         }
 
     def _viewer_dict(stats: ViewerStats) -> dict[str, Any]:
@@ -659,6 +765,11 @@ def measure_site(
     rolling_video_saved = (
         rolling_stats.passing_uncited_video_bytes if rolling_stats else 0
     )
+    gzip_truncated = any(
+        getattr(s, attr).truncated
+        for _, s, _ in viewer_prefixes
+        for attr in ("gzip_json_non_trial", "gzip_json_trial", "gzip_text")
+    )
 
     def _fit_count(available: int, per_version: int | None) -> int | None:
         if per_version is None or per_version <= 0:
@@ -668,12 +779,10 @@ def measure_site(
     largest_files.sort(key=lambda item: (-item[0], item[1]))
     all_runs.sort(key=lambda item: (-item.size_bytes, item.viewer, item.run_id))
 
-    total_gzip_saved = sum(
-        s.gzip_json_non_trial.saved_bytes
-        + s.gzip_json_trial.saved_bytes
-        + s.gzip_text.saved_bytes
-        for _, s, _ in viewer_prefixes
-    )
+    total_gzip_json_non_trial = sum(s.gzip_json_non_trial.saved_bytes for _, s, _ in viewer_prefixes)
+    total_gzip_json_trial = sum(s.gzip_json_trial.saved_bytes for _, s, _ in viewer_prefixes)
+    total_gzip_text = sum(s.gzip_text.saved_bytes for _, s, _ in viewer_prefixes)
+    total_gzip_saved = total_gzip_json_non_trial + total_gzip_json_trial + total_gzip_text
     total_passing_uncited_video = sum(
         s.passing_uncited_video_bytes for _, s, _ in viewer_prefixes
     )
@@ -693,6 +802,7 @@ def measure_site(
         "other_bytes": other_bytes,
         "other_files": other_files,
         "skipped_symlinks": sorted(skipped_symlinks),
+        "warnings": warnings,
         "measure_gzip": measure_gzip,
         "gzip_min_bytes": gzip_min_bytes,
         "max_gzip_bytes": max_gzip_bytes,
@@ -703,19 +813,25 @@ def measure_site(
         "by_verdict": dict(sorted(by_verdict.items())),
         "by_simulator": dict(sorted(by_simulator.items())),
         "savings_estimates": {
+            "gzip_json_non_trial_saved_bytes": total_gzip_json_non_trial,
+            "gzip_json_trial_saved_bytes": total_gzip_json_trial,
+            "gzip_text_saved_bytes": total_gzip_text,
             "gzip_total_saved_bytes": total_gzip_saved,
             "passing_uncited_video_bytes": total_passing_uncited_video,
             "retained_video_bytes": total_retained_video,
             "note": (
-                "Passing-uncited video bytes exclude FAIL, INCONCLUSIVE, unknown-verdict "
-                "runs and runs listed in qualification/last-passing.json (template release "
-                "citations are not expanded). It is an upper bound before subtracting any "
-                "replacement thumbnail bytes."
+                "Passing-uncited video bytes exclude FAIL, INCONCLUSIVE, unknown-verdict, "
+                "non-PASS automated_verdict runs, and runs listed in qualification/last-passing.json. "
+                "Template release citations are not expanded, and protected immutable versions are "
+                "still included in the sum. It is an upper bound before subtracting any replacement "
+                "thumbnail bytes. Note that livingproof-reporter currently compresses .json only "
+                "(not text/SVG suffixes)."
             ),
         },
         "capacity_estimate": {
             "fixed_bytes": fixed_bytes,
             "avg_version_bytes": avg_version_bytes,
+            "gzip_truncated": gzip_truncated,
             "versions_fit_current": _fit_count(available_for_versions, avg_version_bytes),
             "versions_fit_after_gzip": _fit_count(
                 max(0, limit_bytes - max(0, fixed_bytes - rolling_gzip_saved)),
@@ -744,6 +860,7 @@ def measure_site(
                 "viewer": info.viewer,
                 "run_id": info.run_id,
                 "verdict": info.verdict,
+                "automated_verdict": info.automated_verdict,
                 "simulator": info.simulator,
                 "cited": info.cited,
                 "size_bytes": info.size_bytes,
@@ -764,8 +881,9 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
         if headroom >= 0
         else f"{_format_mb(-headroom)} OVER limit"
     )
+    safe_title = " ".join(CONTROL_CHARS_RE.sub(" ", str(title)).split())
     lines = [
-        f"### {title}",
+        f"### {safe_title}",
         "",
         f"- Total site: **{_format_mb(report['total_bytes'])}** (`{report['total_bytes']:,}` bytes, {report['total_files']} files) vs **{_format_mb(report['limit_bytes'])}** limit — **{status}**.",
         f"- Rolling `docs/reports/`: {_format_mb(report['rolling_bytes'])} | Versioned `reports/*` ({report['version_count']}): {_format_mb(report['versioned_total_bytes'])} | Other manual assets: {_format_mb(report['other_bytes'])}.",
@@ -774,6 +892,8 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
         lines.append(
             f"- Skipped symlinks: {len(report['skipped_symlinks'])} (not traversed)."
         )
+    for warning in report.get("warnings") or []:
+        lines.append(f"- Warning: {_escape_md_code(warning)}")
 
     viewers = report["viewers"]
     if viewers:
@@ -790,7 +910,7 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
             gz_cell = _format_mb(gz_saved) if report["measure_gzip"] else "n/a"
             pass_vid = v["video_slimming"]["passing_uncited_video_bytes"]
             lines.append(
-                f"| `{v['name']}` | {'yes' if v['protected'] else 'no'} | {v['run_count']} | "
+                f"| {_escape_md_code(v['name'])} | {'yes' if v['protected'] else 'no'} | {v['run_count']} | "
                 f"{_format_mb(v['size_bytes'])} | {_format_mb(cats.get('video', 0))} | "
                 f"{_format_mb(cats.get('json', 0))} | {_format_mb(cats.get('compressed_json', 0))} | "
                 f"{gz_cell} | {_format_mb(pass_vid)} |"
@@ -798,14 +918,15 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
 
     lines.extend(["", "| Category | Bytes |", "| --- | ---: |"])
     for cat, size in sorted(report["categories"].items(), key=lambda kv: (-kv[1], kv[0])):
-        lines.append(f"| `{cat}` | {_format_mb(size)} (`{size:,}`) |")
+        lines.append(f"| {_escape_md_code(cat)} | {_format_mb(size)} (`{size:,}`) |")
 
     if report["json_buckets"]:
         lines.extend(["", "| Uncompressed JSON bucket | Bytes |", "| --- | ---: |"])
         for bucket in ("over_1mb", "64kb_to_1mb", "16kb_to_64kb", "under_16kb"):
             if bucket in report["json_buckets"]:
                 size = report["json_buckets"][bucket]
-                lines.append(f"| `{bucket}` | {_format_mb(size)} (`{size:,}`) |")
+                label = f"{bucket} ({BUCKET_LABELS[bucket]})"
+                lines.append(f"| {_escape_md_code(label)} | {_format_mb(size)} (`{size:,}`) |")
 
     if report["by_verdict"]:
         lines.extend(
@@ -813,7 +934,7 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
         )
         for verdict, data in sorted(report["by_verdict"].items()):
             lines.append(
-                f"| `{verdict}` | {data['runs']} | {_format_mb(data['size_bytes'])} | {_format_mb(data['video_bytes'])} |"
+                f"| {_escape_md_code(verdict)} | {data['runs']} | {_format_mb(data['size_bytes'])} | {_format_mb(data['video_bytes'])} |"
             )
 
     if report["by_simulator"]:
@@ -822,30 +943,35 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
         )
         for sim, data in sorted(report["by_simulator"].items()):
             lines.append(
-                f"| `{sim}` | {data['runs']} | {_format_mb(data['size_bytes'])} | {_format_mb(data['video_bytes'])} |"
+                f"| {_escape_md_code(sim)} | {data['runs']} | {_format_mb(data['size_bytes'])} | {_format_mb(data['video_bytes'])} |"
             )
 
     savings = report["savings_estimates"]
     lines.extend(["", "#### Estimated savings (no files modified)"])
     if report["measure_gzip"]:
         lines.append(
-            f"- Lossless gzip (`>= {report['gzip_min_bytes']:,}` B, excluding `run.json`/summaries/results/direct links): **{_format_mb(savings['gzip_total_saved_bytes'])}**."
+            f"- Lossless gzip (`>= {report['gzip_min_bytes']:,}` B, excluding `run.json`/summaries/results/direct links): "
+            f"**{_format_mb(savings['gzip_total_saved_bytes'])}** "
+            f"(non-trial JSON: {_format_mb(savings['gzip_json_non_trial_saved_bytes'])}; "
+            f"trial JSON: {_format_mb(savings['gzip_json_trial_saved_bytes'])}; "
+            f"text/SVG, not yet compressed by `livingproof-reporter`: {_format_mb(savings['gzip_text_saved_bytes'])})."
         )
-        truncated = [
-            f"{v['name']} ({k})"
-            for v in viewers
-            for k in ("json_non_trial", "json_trial", "text")
-            if v["gzip_estimates"][k]["truncated"]
-        ]
+        truncated = []
+        for v in viewers:
+            for k in ("json_non_trial", "json_trial", "text"):
+                entry = v["gzip_estimates"][k]
+                if entry["truncated"]:
+                    reasons = ", ".join(entry.get("truncation_reasons") or ["cap"])
+                    truncated.append(f"{v['name']} ({k}: {reasons})")
         if truncated:
             lines.append(
-                f"- Gzip measurement hit size budget on: {', '.join(truncated)} (partial lower bound)."
+                f"- Gzip measurement incomplete (partial lower bound) on: {_escape_md_code('; '.join(truncated))}."
             )
     else:
         lines.append("- Lossless gzip: not measured (pass `--measure-gzip`).")
     lines.append(
         f"- Passing, uncited trial videos (upper bound before thumbnails): **{_format_mb(savings['passing_uncited_video_bytes'])}** "
-        f"(retained failing/inconclusive/unknown/cited videos: {_format_mb(savings['retained_video_bytes'])}; "
+        f"(retained failing/inconclusive/unknown/non-PASS automated/cited videos: {_format_mb(savings['retained_video_bytes'])}; "
         f"cited run IDs from `last-passing.json`: {report['cited_runs_count']})."
     )
 
@@ -853,7 +979,8 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
     if cap["avg_version_bytes"] is not None:
         parts = [f"current ~{cap['versions_fit_current']} version(s)"]
         if cap["versions_fit_after_gzip"] is not None:
-            parts.append(f"after gzip ~{cap['versions_fit_after_gzip']}")
+            suffix = " (partial lower bound)" if cap.get("gzip_truncated") else ""
+            parts.append(f"after gzip ~{cap['versions_fit_after_gzip']}{suffix}")
         if cap["versions_fit_after_video_slimming"] is not None:
             parts.append(
                 f"after passing-uncited video slimming ~{cap['versions_fit_after_video_slimming']}"
@@ -866,7 +993,7 @@ def render_markdown(report: dict[str, Any], title: str = "Qualification report s
         lines.extend(["", "| Largest files | Category | Bytes |", "| --- | --- | ---: |"])
         for item in report["top_files"]:
             lines.append(
-                f"| `{item['path']}` | `{item['category']}` | {_format_mb(item['size_bytes'])} |"
+                f"| {_escape_md_code(item['path'])} | {_escape_md_code(item['category'])} | {_format_mb(item['size_bytes'])} |"
             )
 
     return "\n".join(lines) + "\n"
@@ -903,7 +1030,7 @@ def main(argv: list[str] | None = None) -> int:
         "--max-gzip-bytes",
         type=int,
         default=DEFAULT_MAX_GZIP_BYTES,
-        help="Maximum total bytes compressed by --measure-gzip.",
+        help="Maximum total bytes compressed per viewer by --measure-gzip.",
     )
     parser.add_argument(
         "--top",
@@ -926,7 +1053,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--best-effort",
         action="store_true",
-        help="Warn and exit 0 if --site is missing or cannot be measured (CLI flags are still validated).",
+        help="Warn and exit 0 if --site is missing or unreadable (CLI flags are still validated).",
     )
     args = parser.parse_args(argv)
 
@@ -949,7 +1076,18 @@ def main(argv: list[str] | None = None) -> int:
             max_gzip_bytes=args.max_gzip_bytes,
             top=args.top,
         )
-        markdown = render_markdown(report, title=args.title)
+    except (ReportSizeError, OSError) as exc:
+        if args.best_effort:
+            print(f"Warning: report size measurement skipped: {exc}", file=sys.stderr)
+            return 0
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    for warning in report["warnings"]:
+        print(f"Warning: {warning}", file=sys.stderr)
+
+    markdown = render_markdown(report, title=args.title)
+    try:
         if args.json_out is not None:
             args.json_out.parent.mkdir(parents=True, exist_ok=True)
             args.json_out.write_text(
@@ -959,13 +1097,13 @@ def main(argv: list[str] | None = None) -> int:
             args.summary_file.parent.mkdir(parents=True, exist_ok=True)
             with args.summary_file.open("a", encoding="utf-8") as handle:
                 handle.write(markdown + "\n")
-        sys.stdout.write(markdown)
-    except Exception as exc:  # noqa: BLE001
+    except OSError as exc:
         if args.best_effort:
-            print(f"Warning: report size measurement skipped: {exc}", file=sys.stderr)
+            print(f"Warning: could not write report size output: {exc}", file=sys.stderr)
             return 0
         print(f"Error: {exc}", file=sys.stderr)
         return 1
+    sys.stdout.write(markdown)
     return 0
 
 
