@@ -72,6 +72,12 @@ jobs:
             .github/actions
             tools
           persist-credentials: false
+      - name: Set up uv for versioned qualification reports
+        if: steps.release.outputs.has-release == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: false
       - name: Publish versioned qualification reports
         if: steps.release.outputs.has-release == 'true'
         uses: ./.pages-workflow-head/.github/actions/publish-versioned-reports
