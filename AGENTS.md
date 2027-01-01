@@ -6,7 +6,7 @@ Read and apply
 <!-- renovate: guidelines -->
 [collaboration-guidelines v10.0.70](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.70/AGENTS.md)
 and its relevant procedures at that same tag before changing this repository.
-Resolved adoption commit: `6a9abaac7583f7c47083f9967cd73a3e90777328`.
+Resolved adoption commit: `92c35784402a5c025c1e0c9686d3013629bfc316`.
 
 The release guidelines for this repository (when to qualify, what a qualified
 set is, who decides) are in [docs/release-guidelines.md](docs/release-guidelines.md).
