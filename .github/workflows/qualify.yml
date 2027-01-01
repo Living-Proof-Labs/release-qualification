@@ -30,12 +30,12 @@ env:
   # livingproof-evaluator-mcp 2.14.21, livingproof-verifier 20.22.2, and
   # livingproof-results-github-actions 4.8.16.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.37@sha256:cb629fecdab11ee5364125d5bfe1b7cc77e3396a2f7fab9c08ff74998a3b5aec
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.38@sha256:aa55fafd0a217513e0d0e2b043611c279a13d8b15f6c41deebf5c7069b00e36d
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
   # livingproof-gazebo 17.9.37 image with the released
   # livingproof-sim-gazebo 2.9.160 wheel overlaid (livingproof#545 fixed by
   # livingproof#546; livingproof 17.9.37 locks livingproof-verifier 20.22.2 and livingproof-evaluator-health 2.3.28).
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.37@sha256:689887dbc804935ddb8ac33254e6c113251a4a23842c70458f219cfa51a11f32
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.38@sha256:dd882e2a1d11f15a2dcf13c039f8309e8ac3b2e19ad08429ec6969535d8e6612
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
   GAZEBO_SIM_TAG: v2.9.160
   GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.160-py3-none-any.whl
@@ -122,7 +122,7 @@ jobs:
 
       - name: Verify
         id: verify
-        uses: Living-Proof-Labs/verify-action@c82c02332cccecd41748a7b90430c3556ba02ed5 # v2.0.15
+        uses: Living-Proof-Labs/verify-action@b4c650de20f615e566fa9422fb3e15a0e525d59a # v2.0.29
         with:
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
           config: ${{ steps.config.outputs.path }}
@@ -133,13 +133,13 @@ jobs:
 
       - name: Save results
         id: results
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@8847914f6ba32ce1e340a6187f60ab929d4e2bc2 # v4.8.17
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
 
       - name: Report
-        uses: Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3 # v1.11.1
+        uses: Living-Proof-Labs/report-action@db4e37476ccc4b8ddfa0f73531909c0ff878831f # v1.13.3
         with:
           results-dir: ${{ steps.results.outputs.stage-dir }}
           output: ${{ runner.temp }}/livingproof-report
@@ -148,7 +148,7 @@ jobs:
           artifact-name: qualification-${{ needs.plan.outputs.label }}-report-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Attach review offer
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@b28d3017b16a2dea8878ca234742e0591f055295 # v2.16.4
         with:
           report: ${{ runner.temp }}/livingproof-report
           output: ${{ runner.temp }}/livingproof-review-report
@@ -292,7 +292,7 @@ jobs:
 
       - name: Verify
         id: verify
-        uses: Living-Proof-Labs/verify-action@c82c02332cccecd41748a7b90430c3556ba02ed5 # v2.0.15
+        uses: Living-Proof-Labs/verify-action@b4c650de20f615e566fa9422fb3e15a0e525d59a # v2.0.29
         with:
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
           config: ${{ steps.config.outputs.path }}
@@ -313,7 +313,7 @@ jobs:
       - name: Save results
         id: results
         if: ${{ !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success' }}
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@8847914f6ba32ce1e340a6187f60ab929d4e2bc2 # v4.8.17
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
@@ -321,7 +321,7 @@ jobs:
       - name: Report
         id: report
         if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.results.outcome == 'success' }}
-        uses: Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3 # v1.11.1
+        uses: Living-Proof-Labs/report-action@db4e37476ccc4b8ddfa0f73531909c0ff878831f # v1.13.3
         with:
           results-dir: ${{ steps.results.outputs.stage-dir }}
           output: ${{ runner.temp }}/livingproof-report
@@ -330,7 +330,7 @@ jobs:
 
       - name: Attach review offer
         if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.report.outcome == 'success' }}
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@b28d3017b16a2dea8878ca234742e0591f055295 # v2.16.4
         with:
           report: ${{ runner.temp }}/livingproof-report
           output: ${{ runner.temp }}/livingproof-review-report
@@ -488,7 +488,7 @@ jobs:
 
       - name: Pull the selected livingproof-gazebo image
         id: base-image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@5e6aea8e27d4a2ab7470007424e955b98d3fffd0 # v17.9.12
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@e9e3b4a754bb7113b3021d1ae5504adade3ff37c # v17.9.38
         with:
           step: load-image
           image-ref: ${{ env.GAZEBO_RUNTIME }}
@@ -498,7 +498,7 @@ jobs:
       # Persist LIVINGPROOF_IMAGE_REF so provenance.image records the pinned Gazebo base digest.
       - name: Overlay the released Gazebo simulator wheel onto the image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@5e6aea8e27d4a2ab7470007424e955b98d3fffd0 # v17.9.12
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@e9e3b4a754bb7113b3021d1ae5504adade3ff37c # v17.9.38
         with:
           step: prepare-image
           base-image: ${{ steps.base-image.outputs.image }}
@@ -511,13 +511,13 @@ jobs:
             /opt/livingproof/bin/python -c "import google.protobuf, gz.math7, gz.sim8; from livingproof_sim import ControlledSimulator, load_sim; sim = load_sim('gazebo'); print('protobuf', google.protobuf.__version__); assert not google.protobuf.__version__.startswith('3.'), google.protobuf.__version__; assert type(sim).__name__ == 'GazeboSimulator'; assert isinstance(sim, ControlledSimulator)"
 
       - name: Put the Gazebo image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@5e6aea8e27d4a2ab7470007424e955b98d3fffd0 # v17.9.12
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@e9e3b4a754bb7113b3021d1ae5504adade3ff37c # v17.9.38
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
 
       - name: Require gazebo simulator in the prepared image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@5e6aea8e27d4a2ab7470007424e955b98d3fffd0 # v17.9.12
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@e9e3b4a754bb7113b3021d1ae5504adade3ff37c # v17.9.38
         with:
           step: check-image
           image: ${{ steps.image.outputs.image }}
@@ -551,7 +551,7 @@ jobs:
 
       - name: Verify
         id: verify
-        uses: Living-Proof-Labs/verify-action@c82c02332cccecd41748a7b90430c3556ba02ed5 # v2.0.15
+        uses: Living-Proof-Labs/verify-action@b4c650de20f615e566fa9422fb3e15a0e525d59a # v2.0.29
         with:
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
           config: ${{ steps.config.outputs.path }}
@@ -569,7 +569,7 @@ jobs:
       - name: Save results
         id: results
         if: ${{ !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.run_id != '' && steps.check_observation.outcome == 'success' }}
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@8847914f6ba32ce1e340a6187f60ab929d4e2bc2 # v4.8.17
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
@@ -577,7 +577,7 @@ jobs:
       - name: Report
         id: report
         if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.results.outcome == 'success' }}
-        uses: Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3 # v1.11.1
+        uses: Living-Proof-Labs/report-action@db4e37476ccc4b8ddfa0f73531909c0ff878831f # v1.13.3
         with:
           results-dir: ${{ steps.results.outputs.stage-dir }}
           output: ${{ runner.temp }}/livingproof-report
@@ -586,7 +586,7 @@ jobs:
 
       - name: Attach review offer
         if: ${{ !cancelled() && steps.check_observation.outcome == 'success' && steps.report.outcome == 'success' }}
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/attach-review-offer@b28d3017b16a2dea8878ca234742e0591f055295 # v2.16.4
         with:
           report: ${{ runner.temp }}/livingproof-report
           output: ${{ runner.temp }}/livingproof-review-report
