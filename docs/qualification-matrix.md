@@ -13,7 +13,7 @@ never implies the full product of every robot, simulator and scenario.
 - Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
 - Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
 
-The current stack installs livingproof-worlds 2.7.0 and livingproof-scenario-parameters 5.8.0 (robot-capability-specs v5.8.0) on top of the pinned 17.9.39 images. Gazebo lanes also overlay livingproof-sim-gazebo 2.11.0.
+The current stack installs livingproof-worlds 2.7.0 and livingproof-scenario-parameters 5.8.0 (robot-capability-specs v5.8.0) on top of the pinned 17.9.39 images. Gazebo lanes also overlay livingproof-sim-gazebo 2.11.0. Baseline runs install these packages from SHA-256-pinned GitHub release wheels, so they do not wait for the PyPI index; candidate runs continue to use PyPI.
 
 ## Combinations
 

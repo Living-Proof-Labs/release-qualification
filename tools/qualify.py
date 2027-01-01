@@ -678,6 +678,117 @@ def _fetch(url: str) -> bytes:
         return response.read()
 
 
+def prepare_stack(
+    packages: str,
+    label: str,
+    verifier_version: str,
+    releases: list[str],
+    directory: Path,
+    fetch: Callable[[str], bytes] = _fetch,
+) -> dict[str, str]:
+    """Download checksum-pinned release wheels so baseline runs do not depend on PyPI index timing.
+
+    Each release is NAME=VERSION,OWNER/REPO,TAG,WHEEL,SHA256. Candidate runs and
+    verifier overrides use the existing PyPI installation, because livingproof
+    install cannot mix online packages with local wheels.
+    """
+    specs = parse_packages(packages)
+    online = {"offline": "false", "packages": " ".join(specs), "wheels": ""}
+    if not specs or label != "baseline" or verifier_version:
+        return online
+
+    available: dict[str, tuple[str, str, str, str]] = {}
+    for release in releases:
+        parts = release.split(",")
+        if len(parts) != 5:
+            raise QualifyError(f"Release wheel {release!r} must be NAME=VERSION,OWNER/REPO,TAG,WHEEL,SHA256.")
+        spec, repo, tag, wheel, digest = parts
+        parse_spec(spec)
+        if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+                or not re.fullmatch(r"[A-Za-z0-9_.+-]+", tag)
+                or not re.fullmatch(r"[A-Za-z0-9_.+-]+\.whl", wheel)
+                or not SHA256_RE.fullmatch(digest)):
+            raise QualifyError(f"Invalid release wheel {release!r}.")
+        if spec in available:
+            raise QualifyError(f"Release wheel for {spec} is listed more than once.")
+        available[spec] = (repo, tag, wheel, digest)
+
+    missing = [spec for spec in specs if spec not in available]
+    if missing:
+        raise QualifyError(f"No checksum-pinned GitHub release wheel for {', '.join(missing)}.")
+
+    directory.mkdir(parents=True, exist_ok=True)
+    wheels: list[str] = []
+    checksums: list[str] = []
+    for spec in specs:
+        repo, tag, wheel, digest = available[spec]
+        url = f"https://github.com/{repo}/releases/download/{tag}/{wheel}"
+        try:
+            data = fetch(url)
+        except Exception as exc:  # noqa: BLE001 - report any download failure
+            raise QualifyError(f"Could not download {url}: {exc}.") from exc
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != digest:
+            raise QualifyError(f"{wheel} has sha256 {actual}, expected {digest}.")
+        path = directory / wheel
+        path.write_bytes(data)
+        path.chmod(0o644)
+        wheels.append(wheel)
+        checksums.append(f"{digest}  {wheel}\n")
+    directory.chmod(0o755)
+    sums = directory / "SHA256SUMS"
+    sums.write_text("".join(checksums), encoding="utf-8")
+    sums.chmod(0o644)
+    return {"offline": "true", "packages": "", "wheels": " ".join(wheels)}
+
+
+def stack_install(directory: Path, wheels: str, offline: bool, packages: str) -> dict[str, str]:
+    """Return verified local installation inputs, or the original online packages."""
+    if not offline:
+        return {"artifacts": "", "checksums": "", "arguments": " ".join(parse_packages(packages))}
+    directory = directory.resolve()
+    sums = directory / "SHA256SUMS"
+    try:
+        lines = sums.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise QualifyError(f"Could not read {sums}: {exc}.") from exc
+    expected: dict[str, str] = {}
+    for line in lines:
+        digest, _, name = line.partition("  ")
+        if not SHA256_RE.fullmatch(digest) or not name:
+            raise QualifyError(f"Malformed checksum entry in {sums}.")
+        expected[name] = digest
+    names = wheels.split()
+    if not names or len(set(names)) != len(names) or set(names) != set(expected):
+        raise QualifyError(f"{sums} does not list exactly the planned stack wheels.")
+    paths: list[str] = []
+    installed: list[str] = []
+    for name in names:
+        if Path(name).name != name or not name.endswith(".whl"):
+            raise QualifyError(f"Invalid stack wheel name {name!r}.")
+        path = directory / name
+        try:
+            actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise QualifyError(f"Could not read {path}: {exc}.") from exc
+        if actual != expected[name]:
+            raise QualifyError(f"{name} has sha256 {actual}, expected {expected[name]}.")
+        parts = name.split("-")
+        installed.append(f"{canonical_name(parts[0])}={parts[1]}")
+        paths.append(str(path))
+    requested = [
+        f"{canonical_name(parse_spec(spec)[0])}={parse_spec(spec)[1]}"
+        for spec in parse_packages(packages)
+    ]
+    if sorted(installed) != sorted(requested):
+        raise QualifyError(f"Stack wheels provide {installed}, but the plan requests {requested}.")
+    args: list[str] = []
+    for path in paths:
+        args.extend(["--artifact", path])
+    args.extend(["--checksums", str(sums)])
+    return {"artifacts": " ".join(paths), "checksums": str(sums), "arguments": " ".join(args)}
+
+
 GAZEBO_SIM = "gazebo"
 
 
@@ -1168,6 +1279,19 @@ def main(argv: list[str] | None = None) -> int:
     p_plan.add_argument("--verifier-version", default="", help="livingproof-verifier version to install on top of the image (default: none, the image's version).")
     p_plan.add_argument("--packages", default="", help="Space-separated NAME=VERSION specs to install on top of the image (default: none).")
 
+    p_prepare = sub.add_parser("prepare-stack", help="Download and verify GitHub release wheels for the default runtime.")
+    p_prepare.add_argument("--packages", default="")
+    p_prepare.add_argument("--label", choices=("baseline", "candidate"), required=True)
+    p_prepare.add_argument("--verifier-version", default="")
+    p_prepare.add_argument("--release-wheel", action="append", default=[])
+    p_prepare.add_argument("--dir", required=True)
+
+    p_install = sub.add_parser("stack-install", help="Print verified installation inputs for the default runtime.")
+    p_install.add_argument("--packages", default="")
+    p_install.add_argument("--offline", choices=("true", "false"), required=True)
+    p_install.add_argument("--wheels", default="")
+    p_install.add_argument("--dir", required=True)
+
     p_res = sub.add_parser(
         "resolve-config",
         help="Materialize a verifier config for a matrix entry (reading packaged:<robot>/<scenario> from installed packages).",
@@ -1222,6 +1346,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "plan":
             sys.stdout.write(_github_outputs(plan(root, args.event, args.verifier_version, args.packages)))
+        elif args.command == "prepare-stack":
+            sys.stdout.write(_github_outputs(prepare_stack(
+                args.packages, args.label, args.verifier_version, args.release_wheel, Path(args.dir)
+            )))
+        elif args.command == "stack-install":
+            sys.stdout.write(_github_outputs(stack_install(
+                Path(args.dir), args.wheels, args.offline == "true", args.packages
+            )))
         elif args.command == "select-config":
             try:
                 combination = json.loads(args.combination)
