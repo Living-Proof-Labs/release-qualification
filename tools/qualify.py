@@ -331,7 +331,76 @@ def check_catalog_evidence(root: Path, run_json: Path, run: dict, combination: d
     return recorded
 
 
+def world_override_files(root: Path, combination: dict) -> tuple[dict, Path]:
+    """Validate a packaged combination's selected world and its scenario binding."""
+    override = combination.get("world_override")
+    if not isinstance(override, dict) or set(override) != {"id", "version", "scenario"} or not all(
+        isinstance(override[key], str) and override[key].strip() for key in override
+    ):
+        raise QualifyError("world_override must contain non-empty string fields id, version and scenario.")
+    relative = Path(override["scenario"])
+    path = (root / relative).resolve()
+    if (relative.is_absolute() or not path.is_relative_to((root / "qualification").resolve())
+            or path.name != "parameters.json" or not path.is_file()):
+        raise QualifyError(
+            f"world_override scenario must name an existing parameters.json under qualification/; "
+            f"found {override['scenario']!r}."
+        )
+    doc = load_json(path, "world override scenario")
+    if not isinstance(doc, dict):
+        raise QualifyError(f"{override['scenario']} must contain a JSON object.")
+    scenario = doc.get("scenario")
+    if not isinstance(scenario, dict) or scenario.get("id") != combination.get("scenario"):
+        raise QualifyError(f"{override['scenario']} does not describe scenario {combination.get('scenario')!r}.")
+    if doc.get("world") != {"id": override["id"], "content_version": override["version"]}:
+        raise QualifyError(f"{override['scenario']} must be bound to world {override['id']}@{override['version']}.")
+    return {"id": override["id"], "version": override["version"]}, path
+
+
+def apply_world_override(root: Path, combination: dict, doc: dict) -> dict:
+    """Select another installed world version while keeping the packaged robot trial."""
+    if "world_override" not in combination:
+        return doc
+    world, path = world_override_files(root, combination)
+    trial = doc.get("trial")
+    current = trial.get("world") if isinstance(trial, dict) else None
+    if not isinstance(current, dict) or current.get("id") != world["id"]:
+        raise QualifyError(
+            f"{combination.get('id')}: world_override {world['id']!r} must select another version of the packaged world."
+        )
+    scenario = load_json(path, "world override scenario")["scenario"]
+    ref = f"{scenario.get('id')}@{scenario.get('revision')}"
+    if trial.get("scenario") != ref:
+        raise QualifyError(
+            f"{combination.get('id')}: world_override scenario {ref} does not match packaged {trial.get('scenario')}."
+        )
+    if "catalog" in doc:
+        raise QualifyError(f"{combination.get('id')}: packaged config already defines a catalog.")
+    trial["world"] = world
+    doc["catalog"] = {"scenarios": [{"path": str(path), "override": True}]}
+    return doc
+
+
 def resolve_config(
+    root: Path,
+    combination: dict,
+    *,
+    entry_points_fn: Callable[..., object] | None = None,
+    load_scenario_fn: Callable[[str, str], dict] | None = None,
+    dist_version_fn: Callable[[str], str] | None = None,
+) -> dict:
+    """Resolve a matrix entry and apply any world override declared for it."""
+    doc = _resolve_config(
+        root,
+        combination,
+        entry_points_fn=entry_points_fn,
+        load_scenario_fn=load_scenario_fn,
+        dist_version_fn=dist_version_fn,
+    )
+    return apply_world_override(root, combination, doc)
+
+
+def _resolve_config(
     root: Path,
     combination: dict,
     *,

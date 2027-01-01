@@ -13,6 +13,8 @@ never implies the full product of every robot, simulator and scenario.
 - Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
 - Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
 
+The current stack installs livingproof-worlds 2.6.0 and livingproof-scenario-parameters 5.8.0 (robot-capability-specs v5.8.0) on top of the pinned 17.9.39 images. Gazebo lanes also overlay livingproof-sim-gazebo 2.11.0.
+
 ## Combinations
 
 | Id | Robot | Simulator | Scenario | Why it is in the matrix |
@@ -91,8 +93,8 @@ integrity failures also fail `check-observation`.
 | `t1-gazebo-walk-hallway` | booster-t1 | gazebo | walk-hallway | Gazebo hallway walk observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
 | `g1-gazebo-walk-corner-left` | unitree-g1 | gazebo | walk-corner-left | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
 | `g1-gazebo-walk-corner-right` | unitree-g1 | gazebo | walk-corner-right | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
-| `go1-gazebo-walk-corner-left` | unitree-go1 | gazebo | walk-corner-left | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
-| `go1-gazebo-walk-corner-right` | unitree-go1 | gazebo | walk-corner-right | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
+| `go1-gazebo-walk-corner-left` | unitree-go1 | gazebo | walk-corner-left | Gazebo corner observation on `hallway-corner` 0.4.0, with the floor extending 1 m past the `finish-line` ([livingproof-worlds#141](https://github.com/Living-Proof-Labs/livingproof-worlds/issues/141)). |
+| `go1-gazebo-walk-corner-right` | unitree-go1 | gazebo | walk-corner-right | Gazebo corner observation on `hallway-corner` 0.4.0, with the floor extending 1 m past the `finish-line` ([livingproof-worlds#141](https://github.com/Living-Proof-Labs/livingproof-worlds/issues/141)). |
 | `t1-gazebo-walk-corner-left` | booster-t1 | gazebo | walk-corner-left | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
 | `t1-gazebo-walk-corner-right` | booster-t1 | gazebo | walk-corner-right | Gazebo corner observation on `hallway-corner` 0.3.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
 | `g1-gazebo-walk-hallway-turn-return` | unitree-g1 | gazebo | walk-hallway-turn-return | Gazebo straight-hallway turnaround-and-return observation on `hallway-open` 0.2.0 ([livingproof-sim-gazebo#193](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/issues/193)). |
