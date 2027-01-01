@@ -7,11 +7,11 @@ verification-report-template will ship for MCP human review
 ([release-qualification#42](https://github.com/Living-Proof-Labs/release-qualification/issues/42)):
 relative report paths, with no hardcoded public report root. It matches
 [verification-report-template#51](https://github.com/Living-Proof-Labs/verification-report-template/pull/51)
-and runs on the released `livingproof` 17.9.37 image
-(`ghcr.io/living-proof-labs/livingproof:17.9.37@sha256:cb629fecdab11ee5364125d5bfe1b7cc77e3396a2f7fab9c08ff74998a3b5aec`),
-which ships `livingproof-reporter` 5.17.0, `livingproof-evaluator-mcp` 2.14.21, `livingproof-verifier` 20.22.2, and
-`livingproof-results-github-actions` 4.8.16, with no package overrides.
-`qualify.yml` qualifies the same 17.9.37 image.
+and runs on the released `livingproof` 17.9.39 image
+(`ghcr.io/living-proof-labs/livingproof:17.9.39@sha256:b121121f1bec7bff111e8ca6fe28f76e4da9f4f77b2090c8d7a12212b8200de3`),
+which ships `livingproof-reporter` 5.25.1, `livingproof-evaluator-mcp` 2.17.0, `livingproof-verifier` 20.25.2, and
+`livingproof-results-github-actions` 4.8.17, with no package overrides.
+`qualify.yml` qualifies the same 17.9.39 image.
 
 ## Files
 
@@ -33,8 +33,8 @@ which ships `livingproof-reporter` 5.17.0, `livingproof-evaluator-mcp` 2.14.21, 
   link or names a hardcoded report root.
 - [`.github/livingproof/verify.json`](../.github/livingproof/verify.json): the
   template's G1 MuJoCo walk-hallway config, with the package versions that
-  `livingproof` 17.9.37 ships (`unitree-g1` 5.6.19, `mujoco` 9.5.11,
-  `livingproof-evaluator-run` 3.2.7, `livingproof-evaluator-scenario` 2.8.4, `livingproof-evaluator-health` 2.3.28).
+  `livingproof` 17.9.39 ships (`unitree-g1` 5.7.1, `mujoco` 9.8.1,
+  `livingproof-evaluator-run` 3.2.13, `livingproof-evaluator-scenario` 2.10.2, `livingproof-evaluator-health` 2.3.40).
 - [\`.github/workflows/submit-review.yml\`](../.github/workflows/submit-review.yml):
   the shared receiver. It looks up which workflow saved the reviewed run's
   revision-1 Results. Runs saved by \`verify-and-report.yml\` go to the released

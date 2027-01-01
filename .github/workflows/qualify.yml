@@ -22,20 +22,21 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 17.9.37 image, which ships
-  # livingproof-robot 4.1.12 alongside livingproof-unitree-g1 5.6.19,
-  # livingproof-unitree-go1 4.6.16, and livingproof-booster-t1 4.6.16 (with packaged
-  # scenario configs), plus livingproof-scenario-parameters 5.6.13,
-  # livingproof-evaluator-scenario 2.8.4, livingproof-evaluator-health 2.3.28, livingproof-reporter 5.17.0,
-  # livingproof-evaluator-mcp 2.14.21, livingproof-verifier 20.22.2, and
-  # livingproof-results-github-actions 4.8.16.
+  # The stack under qualification: the released livingproof 17.9.39 image, which ships
+  # livingproof-robot 4.1.16 alongside livingproof-unitree-g1 5.7.1,
+  # livingproof-unitree-go1 4.7.1, and livingproof-booster-t1 4.7.2 (with packaged
+  # scenario configs), plus livingproof-scenario-parameters 5.7.1,
+  # livingproof-evaluator-run 3.2.13, livingproof-evaluator-scenario 2.10.2,
+  # livingproof-evaluator-health 2.3.40, livingproof-reporter 5.25.1,
+  # livingproof-results 4.11.3, livingproof-evaluator-mcp 2.17.0,
+  # livingproof-verifier 20.25.2, and livingproof-results-github-actions 4.8.17.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.37@sha256:cb629fecdab11ee5364125d5bfe1b7cc77e3396a2f7fab9c08ff74998a3b5aec
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.39@sha256:b121121f1bec7bff111e8ca6fe28f76e4da9f4f77b2090c8d7a12212b8200de3
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
-  # livingproof-gazebo 17.9.37 image with the released
+  # livingproof-gazebo 17.9.39 image with the released
   # livingproof-sim-gazebo 2.9.160 wheel overlaid (livingproof#545 fixed by
-  # livingproof#546; livingproof 17.9.37 locks livingproof-verifier 20.22.2 and livingproof-evaluator-health 2.3.28).
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.37@sha256:689887dbc804935ddb8ac33254e6c113251a4a23842c70458f219cfa51a11f32
+  # livingproof#546; livingproof 17.9.39 locks livingproof-verifier 20.25.2 and livingproof-evaluator-health 2.3.40).
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:17.9.39@sha256:43f4731d718eb32cd688dda524d5b05dec5c8bc803468beb852e2e5bffab5010
   GAZEBO_SIM_RELEASE_REPO: Living-Proof-Labs/livingproof-sim-gazebo
   GAZEBO_SIM_TAG: v2.9.160
   GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.9.160-py3-none-any.whl
