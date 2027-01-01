@@ -550,7 +550,12 @@
       "sim": "gazebo",
       "scenario": "walk-corner-left",
       "config": "packaged:unitree-go1/walk-corner-left",
-      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+      "purpose": "Gazebo corner observation on hallway-corner 0.4.0 with a supported finish line (livingproof-worlds#141). Records the measured verdict without blocking last-passing promotion.",
+      "world_override": {
+        "id": "hallway-corner",
+        "version": "0.4.0",
+        "scenario": "qualification/catalog/hallway-corner-0.4.0/walk-corner-left/parameters.json"
+      }
     },
     {
       "id": "go1-gazebo-walk-corner-right",
@@ -558,7 +563,12 @@
       "sim": "gazebo",
       "scenario": "walk-corner-right",
       "config": "packaged:unitree-go1/walk-corner-right",
-      "purpose": "Gazebo corner observation on hallway-corner 0.3.0 using livingproof-gazebo 17.8.5 and livingproof-sim-gazebo 2.6.3 (livingproof-sim-gazebo#193). Records the measured verdict without blocking last-passing promotion."
+      "purpose": "Gazebo corner observation on hallway-corner 0.4.0 with a supported finish line (livingproof-worlds#141). Records the measured verdict without blocking last-passing promotion.",
+      "world_override": {
+        "id": "hallway-corner",
+        "version": "0.4.0",
+        "scenario": "qualification/catalog/hallway-corner-0.4.0/walk-corner-right/parameters.json"
+      }
     },
     {
       "id": "t1-gazebo-walk-corner-left",
@@ -990,7 +1000,7 @@
       "robot": "unitree-g1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.39 with livingproof-sim-gazebo 2.9.160."
+      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.39 with livingproof-sim-gazebo 2.11.0."
     },
     {
       "robot": "unitree-g1",
@@ -1014,13 +1024,13 @@
       "robot": "unitree-go1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.39 with livingproof-sim-gazebo 2.9.160."
+      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.39 with livingproof-sim-gazebo 2.11.0."
     },
     {
       "robot": "booster-t1",
       "sim": "gazebo",
       "scenario": "*",
-      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.39 with livingproof-sim-gazebo 2.9.160."
+      "reason": "Gazebo is not in the passing baseline matrix; all 20 packaged hallway, corner, and Phase A/B real-world scenarios run in the observe-gazebo lane on livingproof-gazebo 17.9.39 with livingproof-sim-gazebo 2.11.0."
     }
   ]
 }

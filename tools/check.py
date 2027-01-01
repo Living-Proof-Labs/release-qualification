@@ -269,7 +269,15 @@ def _check_entry_list(
         if missing:
             errors.append(f"{where} is missing non-empty string field(s) {missing}.")
             continue
-        extra = sorted(set(combo) - set(COMBINATION_KEYS))
+        if "world_override" in combo:
+            try:
+                config = combo.get("config")
+                if not isinstance(config, str) or qualify.parse_packaged_config(config) is None:
+                    raise qualify.QualifyError("world_override requires a packaged config.")
+                qualify.world_override_files(root, combo)
+            except qualify.QualifyError as exc:
+                errors.append(f"{where}: {exc}")
+        extra = sorted(set(combo) - set(COMBINATION_KEYS) - {"world_override"})
         if extra:
             errors.append(f"{where} has unknown field(s) {extra}; allowed: {list(COMBINATION_KEYS)}.")
         combo_id = combo["id"]
