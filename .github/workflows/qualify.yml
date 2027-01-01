@@ -33,7 +33,7 @@ env:
   # The image carries the verifier and evaluators the config names. Worlds and
   # scenario parameters are installed over it at the versions below.
   # Released packages installed on top of the cached images (livingproof-worlds#141).
-  STACK_PACKAGES: livingproof-worlds=2.6.0 livingproof-scenario-parameters=5.8.0
+  STACK_PACKAGES: livingproof-worlds=2.7.0 livingproof-scenario-parameters=5.8.0
   RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.39@sha256:b121121f1bec7bff111e8ca6fe28f76e4da9f4f77b2090c8d7a12212b8200de3
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
   # livingproof-gazebo 17.9.39 image with the released
@@ -45,9 +45,9 @@ env:
   GAZEBO_SIM_WHEEL: livingproof_sim_gazebo-2.11.0-py3-none-any.whl
   GAZEBO_SIM_WHEEL_SHA256: 8de1b9b9244c5825155bab9b23d64a7cf685fb5561d5ff2e878520ce5b530434
   GAZEBO_SIM_PACKAGE: livingproof-sim-gazebo=2.11.0
-  WORLDS_TAG: v2.6.0
-  WORLDS_WHEEL: livingproof_worlds-2.6.0-py3-none-any.whl
-  WORLDS_WHEEL_SHA256: 98e606658d1b362b366455cd2bf6e16a605b6f96afda83c49a2c2d34a0088ee8
+  WORLDS_TAG: v2.7.0
+  WORLDS_WHEEL: livingproof_worlds-2.7.0-py3-none-any.whl
+  WORLDS_WHEEL_SHA256: a5c291f1414ccebdcdeca8e2a736ed362dd9e6b1ebf31d93068a5c487e26a125
   SCENARIO_PARAMETERS_TAG: v5.8.0
   SCENARIO_PARAMETERS_WHEEL: livingproof_scenario_parameters-5.8.0-py3-none-any.whl
   SCENARIO_PARAMETERS_WHEEL_SHA256: da578e4ebb0acd9141c56f95024394e3a315e1655e4109220169616ce113db6f
