@@ -69,7 +69,7 @@ jobs:
 
       - name: Verify
         id: verify
-        uses: Living-Proof-Labs/verify-action@c82c02332cccecd41748a7b90430c3556ba02ed5 # v2.0.15
+        uses: Living-Proof-Labs/verify-action@b4c650de20f615e566fa9422fb3e15a0e525d59a # v2.0.29
         with:
           # The commit checked out above; on a pull request github.sha is a temporary merge commit.
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -79,7 +79,7 @@ jobs:
 
       - name: Save results
         id: results
-        uses: Living-Proof-Labs/livingproof-results-github-actions@217711b81e30d9f78c00c890e41d40591ec57489 # v4.8.5
+        uses: Living-Proof-Labs/livingproof-results-github-actions@8847914f6ba32ce1e340a6187f60ab929d4e2bc2 # v4.8.17
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
@@ -90,7 +90,7 @@ jobs:
       - name: Report
         id: report
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        uses: Living-Proof-Labs/report-action@67efa3fc2f5e8b48eb3f2acf6635acc8eebf385c # v1.10.10
+        uses: Living-Proof-Labs/report-action@db4e37476ccc4b8ddfa0f73531909c0ff878831f # v1.13.3
         with:
           target: ${{ github.repository }}
           limit: '20' # Report Action defaults to one run.
@@ -107,7 +107,7 @@ jobs:
       # yet, so it supersedes the older fallback input.
       - name: Prepare the review-ready history
         id: history
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@b28d3017b16a2dea8878ca234742e0591f055295 # v2.16.4
         with:
           output: ${{ runner.temp }}/draft-1-review-history
           current-results: ${{ runner.temp }}/livingproof-results
@@ -189,7 +189,7 @@ jobs:
       # missing default-branch history fails instead of publishing only one run.
       - name: Prepare the review-ready history
         id: history
-        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@dcc2f085fa3f53f7b3915231057f5f63e2960fc0 # v2.14.9
+        uses: Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@b28d3017b16a2dea8878ca234742e0591f055295 # v2.16.4
         with:
           output: ${{ runner.temp }}/draft-1-review-history
           submission-workflow: https://github.com/${{ github.repository }}/actions/workflows/submit-review.yml

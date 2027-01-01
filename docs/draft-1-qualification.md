@@ -17,11 +17,11 @@ which ships `livingproof-reporter` 5.25.1, `livingproof-evaluator-mcp` 2.17.0, `
 
 - [`.github/workflows/verify-and-report.yml`](../.github/workflows/verify-and-report.yml):
   a copy of the template's `verify-and-report.yml` plus the review offer.
-  Verify, Save results (`livingproof-results-github-actions` `v4.8.5`), and
+  Verify, Save results (`livingproof-results-github-actions` `v4.8.17`), and
   Report (history, `limit: 20`) are the template steps. Then the released
   `prepare-review-history` Action
-  (`Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@dcc2f085fa3f53f7b3915231057f5f63e2960fc0`,
-  v2.14.9), run inside the released image (delegating generic history
+  (`Living-Proof-Labs/livingproof-evaluator-mcp/.github/actions/prepare-review-history@b28d3017b16a2dea8878ca234742e0591f055295`,
+  v2.16.4), run inside the released image (delegating generic history
   preparation to `livingproof-results-github-actions`), loads the default-branch
   history, merges this run's just-saved Results passed as `current-results`
   (`${{ runner.temp }}/livingproof-results`, where Verify saves them),
@@ -38,7 +38,7 @@ which ships `livingproof-reporter` 5.25.1, `livingproof-evaluator-mcp` 2.17.0, `
 - [\`.github/workflows/submit-review.yml\`](../.github/workflows/submit-review.yml):
   the shared receiver. It looks up which workflow saved the reviewed run's
   revision-1 Results. Runs saved by \`verify-and-report.yml\` go to the released
-  v2.14.9 intake with no \`public-report-root\`,
+  v2.16.4 intake with no \`public-report-root\`,
   \`original-workflow: .github/workflows/verify-and-report.yml\`,
   \`site-prefix: livingproof-report-site-\` and \`report-layout: shared\`. Every
   other run keeps the existing Qualify intake inputs unchanged.
