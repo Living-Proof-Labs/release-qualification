@@ -128,6 +128,11 @@ class RepositoryScaffoldTests(unittest.TestCase):
         action = (ROOT / ".github/actions/publish-versioned-reports/action.yml").read_text(encoding="utf-8")
         self.assertNotIn("$GITHUB_WORKSPACE/tools/protected_reports.py", action)
         self.assertIn('ACTION_REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"', action)
+        # build-manual v2.14.3+ runs inside a container and no longer leaves uv on the runner host.
+        self.assertIn("uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2", action)
+        self.assertIn("python-version: '3.12'", action)
+        self.assertIn("enable-cache: false", action)
+        self.assertLess(action.index("astral-sh/setup-uv@"), action.index("uv venv "))
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp) / "release-workspace"
             head = workspace / ".pages-workflow-head"
