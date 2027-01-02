@@ -835,85 +835,6 @@ def check_matrix(root: Path) -> list[str]:
                 )
                 errors.extend(_check_local_report_step(QUALIFY_WORKFLOW, "observe", observe_job, "Report"))
         if has_gazebo_observations:
-            prep_job = _job_block(text, "prepare-gazebo-wheel")
-            if prep_job is None:
-                errors.append(
-                    f"{QUALIFY_WORKFLOW} must define a prepare-gazebo-wheel job to download the Gazebo wheel once per run."
-                )
-            else:
-                prep_clean = _clean_yaml_lines(prep_job)
-                if not re.search(r"^\s{4}needs:\s*plan\s*$", prep_clean, re.M):
-                    errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must declare needs: plan.")
-                prep_if = _job_if_expr(prep_job)
-                if "||" in prep_if or "always()" in prep_if:
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must not use '||' or 'always()' in its if guard."
-                    )
-                prep_conjuncts = {part.strip() for part in prep_if.split("&&") if part.strip()}
-                if (
-                    "needs.plan.outputs.gazebo-observations != '[]'" not in prep_conjuncts
-                    or "needs.plan.outputs.label == 'baseline'" not in prep_conjuncts
-                ):
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must run only on baseline runs with Gazebo observations."
-                    )
-                if not re.search(
-                    r"^\s{6}artifact-name:\s*\$\{\{\s*steps\.wheel\.outputs\.artifact-name\s*\}\}\s*$",
-                    prep_clean,
-                    re.M,
-                ):
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must expose outputs.artifact-name from steps.wheel.outputs.artifact-name."
-                    )
-                prep_steps = _parse_job_steps(prep_job)
-                prep_idx: dict[str, int] = {}
-                prep_bodies: dict[str, str] = {}
-                for idx, (sname, sbody) in enumerate(prep_steps):
-                    prep_idx.setdefault(sname, idx)
-                    prep_bodies.setdefault(sname, sbody)
-                dl_name = "Download and verify released livingproof-sim-gazebo wheel"
-                ul_name = "Share prepared Gazebo simulator wheel"
-                dl_body = prep_bodies.get(dl_name)
-                ul_body = prep_bodies.get(ul_name)
-                if dl_body is None:
-                    errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job is missing step {dl_name!r}.")
-                else:
-                    dl_clean = _clean_yaml_lines(dl_body)
-                    if not re.search(r"^\s{8}id:\s*wheel\s*$", dl_clean, re.M):
-                        errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel step {dl_name!r} must set id: wheel.")
-                    if not re.search(r"(?m)^\s*(?:if\s+!\s+)?gh\s+release\s+download\b", dl_clean):
-                        errors.append(
-                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must download the released Gazebo wheel once with gh release download."
-                        )
-                    if "GAZEBO_SIM_WHEEL_SHA256" not in dl_clean:
-                        errors.append(
-                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256."
-                        )
-                    if "qualification-gazebo-wheel-" not in dl_clean or "artifact-name=" not in dl_clean:
-                        errors.append(
-                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel step {dl_name!r} must write artifact-name with the qualification-gazebo-wheel- prefix."
-                        )
-                if ul_body is None:
-                    errors.append(f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job is missing step {ul_name!r}.")
-                else:
-                    ul_clean = _clean_yaml_lines(ul_body)
-                    ul_with = _step_with_block(ul_body)
-                    if "actions/upload-artifact@" not in ul_clean:
-                        errors.append(
-                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must share the verified wheel via actions/upload-artifact."
-                        )
-                    if not re.search(
-                        r"^\s{10}name:\s*['\"]?\$\{\{\s*steps\.wheel\.outputs\.artifact-name\s*\}\}['\"]?\s*$",
-                        ul_with,
-                        re.M,
-                    ):
-                        errors.append(
-                            f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must upload the wheel under steps.wheel.outputs.artifact-name."
-                        )
-                if dl_name in prep_idx and ul_name in prep_idx and prep_idx[dl_name] >= prep_idx[ul_name]:
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} prepare-gazebo-wheel job must download and verify the wheel before uploading it."
-                    )
             gazebo_job = _job_block(text, "observe-gazebo")
             if gazebo_job is None:
                 errors.append(
@@ -927,60 +848,18 @@ def check_matrix(root: Path) -> list[str]:
                 )
                 errors.extend(_check_local_report_step(QUALIFY_WORKFLOW, "observe-gazebo", gazebo_job, "Report"))
                 gazebo_clean = _clean_yaml_lines(gazebo_job)
-                if not re.search(r"^\s{4}needs:\s*\[plan,\s*prepare-gazebo-wheel\]\s*$", gazebo_clean, re.M):
+                if not re.search(r"^\s{4}needs:\s*plan\s*$", gazebo_clean, re.M):
                     errors.append(
-                        f"{QUALIFY_WORKFLOW} observe-gazebo job must declare needs: [plan, prepare-gazebo-wheel]."
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must declare needs: plan."
                     )
-                if re.search(r"\bgh\s+release\s+download\b", gazebo_clean):
+                if re.search(r"\bgh\s+release\s+download\b|prepare-image|wheel-dir|gazebo-wheel|\bpip\s+install\b", gazebo_clean):
                     errors.append(
-                        f"{QUALIFY_WORKFLOW} observe-gazebo job must reuse the wheel from prepare-gazebo-wheel instead of calling gh release download per matrix job."
-                    )
-                gz_steps = _parse_job_steps(gazebo_job)
-                gz_idx: dict[str, int] = {}
-                gz_bodies: dict[str, str] = {}
-                for idx, (sname, sbody) in enumerate(gz_steps):
-                    gz_idx.setdefault(sname, idx)
-                    gz_bodies.setdefault(sname, sbody)
-                gz_dl = "Download prepared livingproof-sim-gazebo wheel"
-                gz_ver = "Verify prepared livingproof-sim-gazebo wheel"
-                gz_ov = "Overlay the released Gazebo simulator wheel onto the image"
-                if gz_dl not in gz_bodies:
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} observe-gazebo job must download the shared Gazebo wheel via actions/download-artifact."
-                    )
-                else:
-                    gz_dl_clean = _clean_yaml_lines(gz_bodies[gz_dl])
-                    gz_dl_with = _step_with_block(gz_bodies[gz_dl])
-                    if "actions/download-artifact@" not in gz_dl_clean:
-                        errors.append(
-                            f"{QUALIFY_WORKFLOW} observe-gazebo job must download the shared Gazebo wheel via actions/download-artifact."
-                        )
-                    if not re.search(
-                        r"^\s{10}name:\s*['\"]?\$\{\{\s*needs\.prepare-gazebo-wheel\.outputs\.artifact-name\s*\}\}['\"]?\s*$",
-                        gz_dl_with,
-                        re.M,
-                    ):
-                        errors.append(
-                            f"{QUALIFY_WORKFLOW} observe-gazebo job must download needs.prepare-gazebo-wheel.outputs.artifact-name."
-                        )
-                if gz_ver not in gz_bodies or "GAZEBO_SIM_WHEEL_SHA256" not in _clean_yaml_lines(gz_bodies[gz_ver]):
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} observe-gazebo job must verify the released Gazebo wheel against GAZEBO_SIM_WHEEL_SHA256."
-                    )
-                if gz_dl in gz_idx and gz_ver in gz_idx and gz_idx[gz_dl] >= gz_idx[gz_ver]:
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} observe-gazebo job must download the prepared wheel before verifying it."
-                    )
-                if gz_ver in gz_idx and gz_ov in gz_idx and gz_idx[gz_ver] >= gz_idx[gz_ov]:
-                    errors.append(
-                        f"{QUALIFY_WORKFLOW} observe-gazebo job must verify the prepared wheel before overlaying it."
+                        f"{QUALIFY_WORKFLOW} observe-gazebo job must use the released Gazebo image without wheel overlays."
                     )
                 for needle, message in (
                     ("needs.plan.outputs.gazebo-observations", "must run from needs.plan.outputs.gazebo-observations"),
                     ("GAZEBO_RUNTIME", "must use the digest-pinned GAZEBO_RUNTIME image"),
-                    ("GAZEBO_SIM_PACKAGE", "must record GAZEBO_SIM_PACKAGE in evidence and provenance"),
-                    ("include-system-site-packages = true", "must enable include-system-site-packages for Gazebo Python bindings"),
-                    ("LIVINGPROOF_IMAGE_REF=${{ env.GAZEBO_RUNTIME }}", "must persist LIVINGPROOF_IMAGE_REF for provenance"),
+                    ("image-ref: ${{ env.GAZEBO_RUNTIME }}", "must load the digest-pinned GAZEBO_RUNTIME image"),
                 ):
                     if needle not in gazebo_clean:
                         errors.append(f"{QUALIFY_WORKFLOW} observe-gazebo job {message}.")

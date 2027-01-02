@@ -148,12 +148,8 @@ class DraftOneLaneTests(unittest.TestCase):
 
     def test_qualify_workflow_is_unchanged(self) -> None:
         # The Draft 1 lane must stay out of qualify.yml. qualify.yml itself may
-        # move to a newer released RUNTIME (here livingproof 17.9.39).
+        # move to a newer released RUNTIME.
         qualify_text = QUALIFY.read_text(encoding="utf-8")
-        self.assertIn(
-            f"RUNTIME: {RUNTIME_17_9_39}",
-            qualify_text,
-        )
         self.assertIn(f"uses: {RESULTS_GITHUB_ACTIONS_4_8_17}", qualify_text)
         self.assertNotIn("verify-and-report.yml", qualify_text)
         self.assertNotIn("draft-1-review-history", qualify_text)

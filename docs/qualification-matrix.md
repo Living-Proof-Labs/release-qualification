@@ -13,7 +13,7 @@ never implies the full product of every robot, simulator and scenario.
 - Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
 - Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
 
-The current stack installs livingproof-worlds 2.7.0 and livingproof-scenario-parameters 5.8.0 (robot-capability-specs v5.8.0) on top of the pinned 17.9.39 images. Gazebo lanes also overlay livingproof-sim-gazebo 2.11.0. Baseline runs install these packages from SHA-256-pinned GitHub release wheels, so they do not wait for the PyPI index; candidate runs continue to use PyPI.
+The current stack uses the released pinned images without package overrides. Both images ship livingproof-worlds 2.7.0 and livingproof-scenario-parameters 5.8.0 (robot-capability-specs v5.8.0), and the Gazebo image ships livingproof-sim-gazebo 2.11.0.
 
 ## Combinations
 
@@ -28,7 +28,7 @@ The current stack installs livingproof-worlds 2.7.0 and livingproof-scenario-par
 ## Observations
 
 Observations run in separate `observe` (MuJoCo on `RUNTIME`) and
-`observe-gazebo` (Gazebo on `GAZEBO_RUNTIME` with `GAZEBO_SIM_PACKAGE`) jobs in
+`observe-gazebo` (Gazebo on `GAZEBO_RUNTIME`) jobs in
 `.github/workflows/qualify.yml` with `fail-fast: false`, on baseline runs only
 (skipped on candidate overlay pull requests because both jobs check
 `needs.plan.outputs.label == 'baseline'`). They publish their Results, reports
@@ -145,19 +145,18 @@ block and the `uses:` pins in the workflow hold it:
   package overrides. The verifier version a run used is read from its `run.json`
   and recorded;
 - Gazebo observation lanes run in the dedicated `observe-gazebo` job on
-  `ghcr.io/living-proof-labs/livingproof-gazebo:17.8.5` (pinned by its
-  multi-architecture index digest; `17.8.4` did not publish a Gazebo image),
-  with the released `livingproof-sim-gazebo` `2.6.3` wheel (`v2.6.3`, verified
-  against its pinned SHA-256 and release `SHA256SUMS`) overlaid through
-  `Living-Proof-Labs/livingproof/.github/actions/system-test` `v17.8.5`.
-  `prepare-image` enables `include-system-site-packages = true` in
+  the released `livingproof-gazebo` image pinned as `GAZEBO_RUNTIME`
+  by its multi-architecture index digest. That image bundles
+  `livingproof-sim-gazebo`, and the job runs the pinned image directly.
+  The image enables `include-system-site-packages = true` in
   `/opt/livingproof/pyvenv.cfg` so `gz.math7` and `gz.sim8` load without
-  shadowing `/opt/livingproof`'s `protobuf`, and persists `LIVINGPROOF_IMAGE_REF`
-  so `run.json` records the pinned Gazebo base image digest while
+  shadowing `/opt/livingproof`'s `protobuf`. The command wrapper passes
+  `LIVINGPROOF_IMAGE_REF`
+  so `run.json` records the pinned Gazebo image digest while
   `provenance.simulator.name` records `gazebo`. `Verify` runs through
   the generated `PATH` wrapper with trial media enabled (matching `verify-action`'s
   default so Gazebo reports include WebM video replays); `Report` and
-  `Attach review offer` assemble artifacts on `RUNTIME` (`livingproof:17.8.4`),
+  `Attach review offer` assemble artifacts on `RUNTIME`,
   and results publish to the qualification report history alongside MuJoCo;
 - the mock combination keeps `qualification/configs/mock-mock.json`, pinned to
   the versions the image locks: `livingproof-robot` 4.1.1, `livingproof-sim`
