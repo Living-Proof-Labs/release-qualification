@@ -22,19 +22,19 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The stack under qualification: the released livingproof 18.0.0 image, which ships
-  # livingproof-robot 4.1.16 alongside livingproof-unitree-g1 5.7.1,
-  # livingproof-unitree-go1 4.7.1, and livingproof-booster-t1 4.7.2 (with packaged
+  # The stack under qualification: the released livingproof 18.0.3 image, which ships
+  # livingproof-robot 4.1.17 alongside livingproof-unitree-g1 6.0.1,
+  # livingproof-unitree-go1 5.0.1, and livingproof-booster-t1 5.0.1 (with packaged
   # scenario configs), plus livingproof-worlds 2.7.8, livingproof-scenario-parameters 6.0.1 and livingproof-sim-mujoco 9.8.5,
-  # livingproof-evaluator-run 3.2.13, livingproof-evaluator-scenario 2.10.2,
-  # livingproof-evaluator-health 2.3.40, livingproof-reporter 5.26.3,
-  # livingproof-results 4.12.1, livingproof-evaluator-mcp 2.17.0,
-  # livingproof-verifier 20.27.1, and livingproof-results-github-actions 4.10.0.
+  # livingproof-evaluator-run 3.3.3, livingproof-evaluator-scenario 2.10.13,
+  # livingproof-evaluator-health 2.3.61, livingproof-reporter 5.26.6,
+  # livingproof-results 4.12.2, livingproof-evaluator-mcp 2.17.8,
+  # livingproof-verifier 20.27.2, and livingproof-results-github-actions 4.10.5.
   # No package overrides: the image carries the verifier and evaluators the config names.
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:18.0.0@sha256:2947d1c528e2e3a85d7869a7b5a975caff8a4eb3cf183431c99b06581bf9f8e4
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:18.0.3@sha256:4174ae4d52b06fba438f2a8becb9c81cf33b7106bd7e5bafae0c4f2b2f07394c
   # Gazebo observation stack: multi-arch (linux/amd64 and linux/arm64)
-  # released livingproof-gazebo 18.0.0 image, which bundles livingproof-sim-gazebo 2.12.0.
-  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:18.0.0@sha256:97ec2e4ca529707c46ac3fb4e1f84d995799b7ad0eb0a4c7a8a918dfe8be4d46
+  # released livingproof-gazebo 18.0.3 image, which bundles livingproof-sim-gazebo 2.12.0.
+  GAZEBO_RUNTIME: ghcr.io/living-proof-labs/livingproof-gazebo:18.0.3@sha256:9f3c84a28911ca334320816216333931c4d0c20c765bfb98c844d001abc155ce
 
 jobs:
   plan:

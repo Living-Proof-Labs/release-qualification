@@ -9,8 +9,8 @@
     ]
   },
   "trial": {
-    "robot": "unitree-g1@5.7.1",
-    "sim": "mujoco@9.8.1",
+    "robot": "unitree-g1@6.0.1",
+    "sim": "mujoco@9.8.5",
     "configuration": "playground",
     "scenario": "private-walk-hallway@0.1.0",
     "world": {
@@ -21,15 +21,15 @@
   "evaluators": [
     {
       "package": "livingproof-evaluator-run",
-      "version": "3.2.13"
+      "version": "3.3.3"
     },
     {
       "package": "livingproof-evaluator-scenario",
-      "version": "2.10.2"
+      "version": "2.10.13"
     },
     {
       "package": "livingproof-evaluator-health",
-      "version": "2.3.40"
+      "version": "2.3.61"
     }
   ]
 }
