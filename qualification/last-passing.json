@@ -1,15 +1,15 @@
 {
   "format": "release-qualification-last-passing/1",
-  "commit": "0486296eab164d93b3abadd86bf28af0db5839d6",
+  "commit": "fef82f031a3d7bf6bddbc5df0171fb52962747f6",
   "run": {
-    "id": "53177849241",
-    "url": "https://github.com/Living-Proof-Labs/release-qualification/actions/runs/53177849241"
+    "id": "53236899852",
+    "url": "https://github.com/Living-Proof-Labs/release-qualification/actions/runs/53236899852"
   },
   "image": {
-    "ref": "ghcr.io/living-proof-labs/livingproof:17.9.39@sha256:b121121f1bec7bff111e8ca6fe28f76e4da9f4f77b2090c8d7a12212b8200de3",
-    "digest": "sha256:b121121f1bec7bff111e8ca6fe28f76e4da9f4f77b2090c8d7a12212b8200de3"
+    "ref": "ghcr.io/living-proof-labs/livingproof:17.9.42@sha256:37355a57180378e28c1ebe70c2e061127af4703e33dd255e4e8a6cd25ccf197d",
+    "digest": "sha256:37355a57180378e28c1ebe70c2e061127af4703e33dd255e4e8a6cd25ccf197d"
   },
-  "verifier_version": "20.25.2",
+  "verifier_version": "20.27.1",
   "packages": [],
   "actions": [
     {
@@ -65,9 +65,9 @@
       "sim": "mock",
       "scenario": "none",
       "config": "qualification/configs/mock-mock.json",
-      "run_id": "01a2d26e-bc6e-7472-90c4-f0833903aca9",
+      "run_id": "01a2d443-5713-7c1d-9eee-192bb7ad6b70",
       "verdict": "PASS",
-      "verifier_version": "20.25.2",
+      "verifier_version": "20.27.1",
       "config_sha256": "7159a35dc0ca74907a187eb4a2c0082ee14564edf8076e9468ef00e3fa371528",
       "simulator_version": "5.1.40",
       "evaluators": [
@@ -84,9 +84,9 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "packaged:unitree-g1/walk-hallway",
-      "run_id": "01a2d26e-aefd-7c36-bbf4-ee8dc2401d91",
+      "run_id": "01a2d443-4adc-7b06-83bf-231b70c0cd9d",
       "verdict": "PASS",
-      "verifier_version": "20.25.2",
+      "verifier_version": "20.27.1",
       "config_sha256": "731893417f791d5a74e1ab1a1b3ba14097cbd4a2db3b3c794c0f7789d5d729e0",
       "simulator_version": "9.8.1",
       "evaluators": [
@@ -113,9 +113,9 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "packaged:unitree-go1/walk-hallway",
-      "run_id": "01a2d26e-c8a6-7e4b-b114-351ae9d8370a",
+      "run_id": "01a2d443-5390-735c-a699-69306ddee783",
       "verdict": "PASS",
-      "verifier_version": "20.25.2",
+      "verifier_version": "20.27.1",
       "config_sha256": "29ff5122987df54c5529191727a967aba83e9b86a2f7bdb2b9b5f8f4092e2b6d",
       "simulator_version": "9.8.1",
       "evaluators": [
@@ -142,9 +142,9 @@
       "sim": "mujoco",
       "scenario": "walk-hallway",
       "config": "packaged:booster-t1/walk-hallway",
-      "run_id": "01a2d26e-c977-7d2b-9788-c2881533bdfb",
+      "run_id": "01a2d443-51b5-74c7-8b24-18855a5b5378",
       "verdict": "PASS",
-      "verifier_version": "20.25.2",
+      "verifier_version": "20.27.1",
       "config_sha256": "06ad17f3edb9e2dd2164a2a6391d01fc0c8ab1f5e3eda80aecb6a973918753a9",
       "simulator_version": "9.8.1",
       "evaluators": [
@@ -171,9 +171,9 @@
       "sim": "mujoco",
       "scenario": "private-walk-hallway",
       "config": "qualification/configs/g1-mujoco-private-catalog.json",
-      "run_id": "01a2d26e-cd0a-77d6-a375-5d6634d3e041",
+      "run_id": "01a2d443-5ca3-7163-943a-c8dcf7850255",
       "verdict": "PASS",
-      "verifier_version": "20.25.2",
+      "verifier_version": "20.27.1",
       "config_sha256": "6cdd04959fce976b5db77303a54ea799f3b60605396b9eec4f1fc9590e33f13d",
       "simulator_version": "9.8.1",
       "evaluators": [
