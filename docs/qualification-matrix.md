@@ -13,7 +13,7 @@ never implies the full product of every robot, simulator and scenario.
 - Results: [qualification report history](qualification-history.md), published as the [report history](reports/index.html)
 - Workflow: [.github/workflows/qualify.yml](../.github/workflows/qualify.yml)
 
-The current stack uses the released pinned images without package overrides. Both images ship livingproof-worlds 2.7.0 and livingproof-scenario-parameters 5.8.0 (robot-capability-specs v5.8.0), and the Gazebo image ships livingproof-sim-gazebo 2.11.0.
+The current stack uses the released pinned images without package overrides. Both images ship livingproof-worlds 2.7.8, livingproof-scenario-parameters 6.0.1 (robot-capability-specs v6.0.1) and livingproof-sim-mujoco 9.8.5, and the Gazebo image ships livingproof-sim-gazebo 2.12.0.
 
 ## Combinations
 
