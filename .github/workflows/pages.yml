@@ -34,7 +34,7 @@ jobs:
     steps:
       - name: Find the latest published release
         id: release
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@620c1faac6c38ee08ad65fff4b3832ff018614df # v2.9.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
       - name: Report that there is no release to publish yet
         if: steps.release.outputs.has-release != 'true'
         run: echo "No published release yet; nothing is deployed." >> "$GITHUB_STEP_SUMMARY"
@@ -53,7 +53,7 @@ jobs:
         if: steps.release.outputs.has-release == 'true'
         # Pinned to v2.9.1 until living-proof-labs.github.io#279 fixes container_run.py
         # (drops GH_TOKEN/QUALIFICATION_HISTORY and leaves root-owned outputs).
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@620c1faac6c38ee08ad65fff4b3832ff018614df # v2.9.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         env:
           GH_TOKEN: ${{ github.token }}
           QUALIFICATION_HISTORY: required
@@ -89,7 +89,7 @@ jobs:
       - name: Assemble the release manual with open PR previews
         id: assemble
         if: steps.release.outputs.has-release == 'true'
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@620c1faac6c38ee08ad65fff4b3832ff018614df # v2.9.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         with:
           main-dir: artifacts/manual/html
           preview-workflow: verify.yml
@@ -98,6 +98,6 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         if: steps.release.outputs.has-release == 'true' && steps.assemble.outputs.published == 'true'
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@620c1faac6c38ee08ad65fff4b3832ff018614df # v2.9.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         with:
           artifact_name: github-pages-${{ github.run_attempt }}

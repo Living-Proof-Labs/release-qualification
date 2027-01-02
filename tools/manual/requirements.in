@@ -1,7 +1,7 @@
 zensical==0.1.5
 pytest==8.4.2
-livingproof-results==4.11.5
-livingproof-results-github-actions==4.8.17
-livingproof-reporter==5.25.3
-livingproof-evaluator-mcp==2.16.4
+livingproof-results==4.12.3
+livingproof-results-github-actions==4.10.6
+livingproof-reporter==5.26.9
+livingproof-evaluator-mcp==2.17.9
 typing-extensions==4.16.0
