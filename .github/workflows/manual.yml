@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       # Pinned to v2.9.1 until living-proof-labs.github.io#279 fixes container_run.py
       # (drops GH_TOKEN/QUALIFICATION_HISTORY and leaves root-owned outputs).
-      - uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@620c1faac6c38ee08ad65fff4b3832ff018614df # v2.9.1
+      - uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         env:
           GH_TOKEN: ${{ github.token }}
           QUALIFICATION_HISTORY: required
